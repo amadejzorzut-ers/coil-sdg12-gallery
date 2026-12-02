@@ -1,4 +1,4 @@
-# COIL – predloga interaktivne spletne galerije
+# COIL – predloga interaktivne spletne galerije https://amadejzorzut-ers.github.io/coil-sdg12-gallery/
 
 **Predloga za delo v paru (1. letnik).** Končna spletna stran mora biti **v angleščini**. Slovenska navodila so samo v tej datoteki.
 
