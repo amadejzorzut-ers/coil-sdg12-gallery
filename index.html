@@ -19,21 +19,22 @@
 <div class="hud-item"><span class="hud-label">Seats</span><strong id="hud-seats">0 / 16</strong></div>
 <div class="hud-item"><span class="hud-label">Time</span><strong id="hud-time">0:00</strong></div>
 <div class="hud-item"><span class="hud-label">Score</span><strong id="hud-score">0</strong></div>
+<div class="hud-item"><span class="hud-label">Road</span><strong id="hud-road">Dry</strong></div>
 <div class="hud-item hud-next"><span class="hud-label">Next stop</span><strong id="hud-next">Piran</strong></div>
 <div class="hud-buttons"><button id="game-pause-btn" class="chip-btn" type="button">Pause</button><button id="game-sound" class="chip-btn" type="button" aria-pressed="true">🔊 Sound on</button></div>
 </div>
 <div class="game-stage" id="game-stage">
 <canvas id="game-canvas" width="960" height="540" role="img" aria-label="Side view of a green electric bus driving along a road through Slovenian landscapes"></canvas>
 <div class="game-overlay" id="game-intro"><div class="overlay-card"><span class="small-tag">A GAME ABOUT CLEAN NATURE IN SLOVENIA</span><h3>Eco Bus Slovenia</h3><p class="overlay-lead">Drive the green bus from the sea in <b>Piran</b> to the Alps in <b>Bohinj</b>. Carry people instead of cars and make the air clearer.</p>
-<ol class="how"><li><b>Drive</b> to the green bus stop zone and stop with the door next to the sign.</li><li>Press <kbd>Space</kbd> (or <b>Doors</b>): passengers get off and new ones get on. Each stop also recharges your battery.</li><li><b>Collect leaves</b> 🍃 on the road for points and extra battery. If the battery is empty, the bus crawls.</li><li>Watch the <b>CO₂ meter</b> below. The more people on board, the more CO₂ you save compared with everyone driving their own car.</li></ol>
-<div class="controls"><div><kbd>→</kbd> <kbd>D</kbd><span>Gas</span></div><div><kbd>←</kbd> <kbd>A</kbd><span>Brake</span></div><div><kbd>Space</kbd><span>Doors</span></div><div><kbd>P</kbd><span>Pause</span></div></div>
+<ol class="how"><li><b>Drive</b> to the green bus stop zone and park with the door next to the sign. Went too far? <b>Reverse</b> with <kbd>↓</kbd>. Parking exactly gives bonus points.</li><li>Press <kbd>Space</kbd> (or <b>Doors</b>): passengers get off and new ones get on. Each stop also recharges your battery.</li><li><b>Collect leaves</b> 🍃 for points and battery. Watch out for <b>wildlife</b> 🦌 on the road and for <b>rain</b> 🌧️, which makes the road slippery.</li><li>Watch the <b>CO₂ meter</b> below. The more people on board, the more CO₂ you save compared with everyone driving their own car.</li></ol>
+<div class="controls"><div><kbd>→</kbd> <kbd>D</kbd><span>Gas</span></div><div><kbd>←</kbd> <kbd>A</kbd><span>Brake</span></div><div><kbd>↓</kbd> <kbd>S</kbd><span>Reverse</span></div><div><kbd>Space</kbd><span>Doors</span></div><div><kbd>P</kbd><span>Pause</span></div></div>
 <button id="game-start" class="btn btn-primary" type="button">Start driving →</button><p class="overlay-note">CO₂ values are simple estimates: about 0.17 kg per km for one car and 0.25 kg per km for the whole electric bus.</p><p class="overlay-best" id="game-best"></p></div></div>
 <div class="game-overlay" id="game-pause" hidden><div class="overlay-card small"><h3>Paused</h3><button id="game-resume" class="btn btn-primary" type="button">Resume ▶</button></div></div>
 <div class="game-overlay" id="game-end" hidden><div class="overlay-card"><span class="small-tag">ROUTE COMPLETE</span><h3>You reached Bohinj!</h3><div class="end-stars" id="end-stars" role="img">★★★</div><p class="end-score"><span id="end-score">0</span> points</p>
 <dl class="end-grid"><div><dt>Passengers delivered</dt><dd id="end-delivered">0</dd></div><div><dt>Time</dt><dd id="end-time">0:00</dd></div><div><dt>If everyone drove a car</dt><dd id="end-car">0 kg</dd></div><div><dt>Your bus</dt><dd id="end-bus">0 kg</dd></div><div><dt>CO₂ saved</dt><dd id="end-saved">0 kg</dd></div><div><dt>Less CO₂</dt><dd id="end-percent">0%</dd></div></dl>
-<p class="overlay-best" id="end-best"></p><button id="game-again" class="btn btn-primary" type="button">Play again ↻</button></div></div>
+<ul class="badges" id="end-badges"></ul><p class="overlay-best" id="end-best"></p><button id="game-again" class="btn btn-primary" type="button">Play again ↻</button></div></div>
 </div>
-<div class="game-touch" aria-label="Touch controls"><button id="touch-brake" type="button">◀ Brake</button><button id="touch-doors" type="button">🚪 Doors</button><button id="touch-gas" type="button">Gas ▶</button></div>
+<div class="game-touch" aria-label="Touch controls"><button id="touch-brake" type="button">◀ Brake</button><button id="touch-rev" type="button">⮌ Reverse</button><button id="touch-doors" type="button">🚪 Doors</button><button id="touch-gas" type="button">Gas ▶</button></div>
 <div class="game-panels">
 <article class="co2-card"><h3>CO₂ meter</h3><p class="panel-sub">Your bus compared with the same people driving their own cars.</p>
 <div class="co2-row"><span>🚗 If they all drove cars</span><strong><span id="co2-car">0.0</span> kg</strong></div><div class="meter car"><div id="co2-car-bar"></div></div>
