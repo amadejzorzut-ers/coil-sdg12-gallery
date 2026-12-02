@@ -14,6 +14,10 @@ kbd{display:inline-block;min-width:26px;padding:2px 8px;border-radius:7px;border
 .meter{height:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
 .meter>div{height:100%;width:0;border-radius:99px;transition:width .25s}
 .hud-battery .meter>div{background:linear-gradient(90deg,var(--mint),var(--lime))}
+.hud-hull .meter>div{background:linear-gradient(90deg,#6ee7a8,#d8f277)}
+.hud-hull .meter[data-low="1"]>div{background:linear-gradient(90deg,#ff4d4d,var(--coral))}
+.hud-hull{flex:1.2 1 120px}
+.hud-hull strong{font-size:1.05rem}
 .hud-battery .meter[data-low="1"]>div{background:linear-gradient(90deg,#ff4d4d,var(--coral))}
 .hud-buttons{display:flex;gap:8px;align-items:center;flex:1 1 auto}
 .chip-btn{background:transparent;border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:9px 16px;font-weight:600;font-size:.88rem;white-space:nowrap;transition:background .2s,border-color .2s}
@@ -48,8 +52,9 @@ kbd{display:inline-block;min-width:26px;padding:2px 8px;border-radius:7px;border
 .badges{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .badges li{background:rgba(216,242,119,.12);border:1px solid rgba(216,242,119,.35);border-radius:999px;padding:5px 12px;font-size:.8rem;font-weight:600}
 
-.game-touch{display:none;grid-template-columns:repeat(4,1fr);gap:8px}
-.game-touch button{padding:18px 4px;border-radius:18px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);font-weight:700;font-size:1rem;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.game-touch{display:none;grid-template-columns:repeat(3,1fr);gap:8px}
+.game-touch button{padding:15px 4px;border-radius:18px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);font-weight:700;font-size:1rem;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.game-touch button#touch-honk{background:rgba(255,209,102,.14);border-color:rgba(255,209,102,.5)}
 .game-touch button#touch-gas{background:rgba(216,242,119,.16);border-color:rgba(216,242,119,.5)}
 .game-touch button.down,.game-touch button:active{background:var(--lime);color:#0b1b14}
 @media (pointer:coarse){.game-touch{display:grid}}
@@ -97,7 +102,8 @@ kbd{display:inline-block;min-width:26px;padding:2px 8px;border-radius:7px;border
 @media (max-width:560px){
  .game-touch button{font-size:.82rem}
  .game-hud{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
- .hud-item{grid-column:span 2}
+ .hud-item{grid-column:span 3}
+ .hud-item:nth-child(n+5):nth-child(-n+7){grid-column:span 2}
  .hud-item{padding:6px 9px;border-radius:12px}
  .hud-item strong{font-size:1rem}
  .hud-label{font-size:.58rem;letter-spacing:.1em}
