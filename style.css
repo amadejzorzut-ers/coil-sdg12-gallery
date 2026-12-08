@@ -202,7 +202,4 @@ footer a{color:var(--lime)}
  .brand-light{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .reveal{opacity:1;transform:none}}
-.student .video-thumb{position:relative;display:block;aspect-ratio:16/9;margin-top:16px;border-radius:18px;overflow:hidden;background:#0c1d17}
-.video-thumb img{display:block;width:100%;height:100%;object-fit:cover}
-.video-thumb span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:64px;height:64px;padding-left:4px;border-radius:50%;background:var(--lime);color:#0b1b14;font-size:1.5rem}
-.video-thumb:hover img{filter:brightness(1.15)}
+.student .video-frame{margin-top:16px}
