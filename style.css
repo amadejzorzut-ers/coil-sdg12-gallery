@@ -202,3 +202,4 @@ footer a{color:var(--lime)}
  .brand-light{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .reveal{opacity:1;transform:none}}
+.student .video-frame{margin-top:16px}
