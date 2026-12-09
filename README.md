@@ -9,7 +9,7 @@ It asks one question: *how can we make technology last longer and create less el
 - **The problem:** electronic waste, with key figures (source: UN Global E-waste Monitor 2024).
 - **Photo gallery:** filters (challenge / solutions / behind the scenes) and a photo viewer.
 - **Take action:** an interactive **quiz**, an instant **survey** and three actions you can take today.
-- **Play:** *Eco Bus Slovenia*, a vertical runner on a wide 4-lane road. The bus drives up the screen from Piran to Bohinj: steer freely with the arrow keys (hold left or right), speed up, brake and reverse, dodge gas cars, roadworks, crashes, animals and trains, grab boosts (x1.5 / x2, which smash gas cars), shields and repairs, stop at the bus bays to carry passengers, watch the CO2 meter and beat the Smog Truck boss. Press `/` for the in-game console: `/help`, `/kill`, `/boost 1.5`, `/boost 2`, `/boss`, `/shield`, `/god`, `/goto bled`, `/rain`, `/night` and more.
+- **Play:** *Eco Bus Slovenia*, a vertical runner on a wide 6-lane road (oncoming traffic on the left, our direction on the right). The bus drives up the screen from Piran to Bohinj: steer freely with the arrow keys (hold left or right), speed up, brake and reverse, dodge gas cars, roadworks, crashes, animals and trains, grab boosts (x1.5 / x2, which smash gas cars), shields and repairs, stop at the bus bays to carry passengers, watch the CO2 meter and beat the Smog Truck boss. Press `/` for the in-game console: `/help`, `/kill`, `/boost 1.5`, `/boost 2`, `/boss`, `/shield`, `/god`, `/goto bled`, `/rain`, `/night` and more.
 - **Our journey** and **Meet the creators** (both introduction videos).
 - Works on phones, with a full-screen mode and touch controls for the game.
 

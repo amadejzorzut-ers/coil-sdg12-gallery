@@ -23,8 +23,8 @@ kbd{display:inline-block;min-width:26px;padding:2px 8px;border-radius:7px;border
 .chip-btn{background:transparent;border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:9px 16px;font-weight:600;font-size:.88rem;white-space:nowrap;transition:background .2s,border-color .2s}
 .chip-btn:hover{background:rgba(255,255,255,.08);border-color:var(--lime)}
 
-.game-stage{width:min(100%,640px,calc((100vh - 110px)*.8));margin:0 auto;position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 70px rgba(0,0,0,.5);background:#0b1b14}
-#game-canvas{display:block;width:100%;height:auto;aspect-ratio:640/800;touch-action:none}
+.game-stage{width:min(100%,720px,calc((100vh - 110px)*.9));margin:0 auto;position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 70px rgba(0,0,0,.5);background:#0b1b14}
+#game-canvas{display:block;width:100%;height:auto;aspect-ratio:720/800;touch-action:none}
 .game-overlay{position:absolute;inset:0;display:grid;place-items:center;padding:12px;background:rgba(4,14,10,.72);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);line-height:1.55;overflow:auto}
 .game-overlay[hidden]{display:none}
 .overlay-card{width:min(820px,100%);background:linear-gradient(160deg,rgba(20,48,39,.97),rgba(9,26,20,.97));border:1px solid rgba(216,242,119,.35);border-radius:26px;padding:clamp(16px,2.2vw,24px);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.55);max-height:100%;overflow:auto}
