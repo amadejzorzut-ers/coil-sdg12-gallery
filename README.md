@@ -46,7 +46,7 @@ Videos are embedded from YouTube, so no video files are stored in the repository
 
 ## Things to know
 - The survey votes are saved only in the visitor's own browser (`localStorage`). It is a demonstration, not a shared poll.
-- CO2 numbers in the game are simple estimates (about 0.17 kg per km for one car and 0.25 kg per km for the whole electric bus).
+- CO2 numbers in the game are simple estimates (about 0.097 kg per km for one new car (EEA 2025 EU average) and 0.25 kg per km for the whole electric bus).
 - The gallery currently uses illustrative photos from Unsplash. They should be replaced with the students' own photographs (see `gallery-data.js`).
 - The redesign of the site and the Eco Bus game were built with the help of an AI assistant (Claude).
 

@@ -19,7 +19,7 @@ const W=960,H=540;
 const KM_PX=200;              // 1 km of route = 200 px
 const START_X=1400;           // world x of the first stop sign
 const CAP=16;                 // seats
-const CAR_KG=0.17;            // kg CO2 per km for one passenger car (estimate)
+const CAR_KG=0.097;           // kg CO2 per km for one new passenger car (EEA 2025: 96.7 g/km)
 const BUS_KG=0.25;            // kg CO2 per km for the whole electric bus (estimate)
 const HL=75,HW=20;            // half length / half width of the bus
 const DOOR_OFF=38;            // door position in front of the bus centre
@@ -33,7 +33,7 @@ const PLAT_Y=464;             // y of the bus stop platform
 const BUS_SX=300;             // bus is drawn at this screen x
 const MAXV=560,ACC=250,BRK=700,DRAG=100,REV_ACC=190,REV_MAX=160;
 const WHEELBASE=100;           // how sharply the bus can turn
-const CLEAN_TARGET=260;       // kg CO2 saved that makes the air fully clear
+const CLEAN_TARGET=150;       // kg CO2 saved that makes the air fully clear
 
 const STOPS=[
  {name:'Piran',km:0,kind:'coast',fact:'Piran is a medieval port town on Slovenia’s short Adriatic coast. Salt has been made in the nearby Sečovlje salt pans for centuries.'},
