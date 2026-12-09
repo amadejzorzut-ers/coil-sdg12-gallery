@@ -1,5 +1,58 @@
-# COIL – predloga interaktivne spletne galerije https://amadejzorzut-ers.github.io/coil-sdg12-gallery/
+# COIL SDG 12: interactive web gallery
 
+**Live site:** https://amadejzorzut-ers.github.io/coil-sdg12-gallery/
+
+A student-made interactive website about **UN Sustainable Development Goal 12: Responsible Consumption and Production**.
+It asks one question: *how can we make technology last longer and create less electronic waste?*
+
+## What is on the site
+- **The problem:** electronic waste, with key figures (source: UN Global E-waste Monitor 2024).
+- **Photo gallery:** filters (challenge / solutions / behind the scenes) and a photo viewer.
+- **Take action:** an interactive **quiz**, an instant **survey** and three actions you can take today.
+- **Play:** *Eco Bus Slovenia*, a top-down driving game. Drive an electric bus from Piran to Bohinj, carry passengers, avoid traffic and accidents, watch the CO2 meter and beat the boss. Type `/boss` in the in-game console to jump straight to the boss fight.
+- **Our journey** and **Meet the creators** (both introduction videos).
+- Works on phones, with a full-screen mode and touch controls for the game.
+
+## Division of work
+| Tinej (Student A) | Amadej (Student B) |
+|---|---|
+| SDG introduction and homepage design | Problem research and description |
+| At least 6 photographs | At least 6 photographs |
+| First part of the gallery | Second part of the gallery and conclusion |
+| Helps with the interactive content | Interactive quiz and photo editing |
+| Introduction video | Introduction video |
+
+**Together:** gallery development, testing the interactive elements and publishing on GitHub Pages.
+
+## Files
+```
+coil-sdg12-gallery/
+├── index.html        structure and text of the site
+├── style.css         colours, fonts and layout of the site
+├── script.js         gallery, filters, photo viewer, quiz and survey
+├── gallery-data.js   the list of gallery photos (paths, titles, authors)
+├── game.js           the Eco Bus Slovenia game
+├── game.css          styles for the game
+├── assets/images/    images used by the site
+└── README.md         this file
+```
+Videos are embedded from YouTube, so no video files are stored in the repository.
+
+## Working together on GitHub
+- Each student saves changes from their **own GitHub account** so that their contribution is visible under *Commits* and *Insights > Contributors*.
+- Agree who edits which file first, and do not edit the same file at the same time directly on `main`.
+- Write a short, clear commit message for every change.
+- Publishing: *Settings > Pages > Deploy from a branch > `main` > `/ (root)`*. Updates appear after about 1 to 3 minutes.
+
+## Things to know
+- The survey votes are saved only in the visitor's own browser (`localStorage`). It is a demonstration, not a shared poll.
+- CO2 numbers in the game are simple estimates (about 0.17 kg per km for one car and 0.25 kg per km for the whole electric bus).
+- The gallery currently uses illustrative photos from Unsplash. They should be replaced with the students' own photographs (see `gallery-data.js`).
+- The redesign of the site and the Eco Bus game were built with the help of an AI assistant (Claude).
+
+---
+
+## Navodila predloge (Slovenian template instructions)
 **Predloga za delo v paru (1. letnik).** Končna spletna stran mora biti **v angleščini**. Slovenska navodila so samo v tej datoteki.
 
 ## 1. Kaj vsebuje predloga?
