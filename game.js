@@ -14,8 +14,8 @@ if(!ctx)return;
 let TS=1;                         // text scale (bigger on small screens)
 
 /* ================= constants ================= */
-const W=480,H=800;
-const LANES=3,LANE_W=96,ROAD_L=(W-LANES*LANE_W)/2,ROAD_R=ROAD_L+LANES*LANE_W;
+const W=640,H=800;
+const LANES=4,LANE_W=96,ROAD_L=(W-LANES*LANE_W)/2,ROAD_R=ROAD_L+LANES*LANE_W;
 const laneX=l=>ROAD_L+LANE_W*(l+.5);
 const BUS_Y=610,BUS_HL=56,BUS_HW=22;
 const START=2600,SEG=6000;
@@ -23,6 +23,7 @@ const CAP=16;
 const CAR_KG=0.097;               // kg CO2 per km, one new passenger car (EEA 2025: 96.7 g/km)
 const BUS_KG=0.25;                // kg CO2 per km, the whole electric bus (estimate)
 const CLEAN_TARGET=120;           // kg CO2 saved that makes the air fully clear
+const LAT_ACC=1800,LAT_MAX=360,REV_MAX=110;
 const V_MIN=95,V_CRUISE=300,V_MAX=470,V_LOW=200,TRAFFIC_V=185;
 const SPEED_K=3.2;                // world units per second -> km/h
 const STOPS=[
@@ -78,7 +79,8 @@ const kmAt=d=>{
 const sy=d=>BUS_Y-(d-G.d);   // world distance -> screen y
 
 /* ================= state ================= */
-const input={up:false,down:false};
+const input={up:false,down:false,left:false,right:false};
+const clearInput=()=>{input.up=input.down=input.left=input.right=false};
 let best=0;
 try{best=parseInt(localStorage.getItem('eco-bus-best-v3'),10)||0}catch(e){best=0}
 let G=null,visible=true,lastT=0,hudTimer=0,TT=0,errNoted=false;
@@ -90,7 +92,7 @@ function newGame(mode){
   const events=[];
   EVT.forEach((seg,i)=>seg.forEach(([t,off])=>events.push({t,d:STOPS[i].d+off,len:t==='works'||t==='crash'?560:t==='jam'?700:t==='train'?260:200,done:false})));
   const waiting=STOPS.map((s,i)=>{const a=[];for(let k=0;k<WAIT_COUNT[i];k++)a.push(makePassenger(Math.min(LAST,i+1+Math.floor(Math.random()*Math.min(3,LAST-i))),0));return a});
-  G={mode:mode||'intro',t:0,d:START-1500,v:V_CRUISE,lane:1,bx:laneX(1),tilt:0,hull:100,battery:100,score:0,
+  G={mode:mode||'intro',t:0,d:START-1500,v:V_CRUISE,bx:laneX(1),bvx:0,tilt:0,hull:100,battery:100,score:0,
      objs:[],parts:[],floaters:[],toast:null,spawnD:START-300,events,waiting,onboard:[],visited:new Set(),repaired:new Set(),
      delivered:0,carDelivered:0,busKg:0,carKg:0,crashes:0,animalHits:0,wild:0,perfect:0,honks:0,leaves:0,smashes:0,maxSeats:0,
      boost:null,shield:0,god:false,cheats:false,crashCd:0,dock:null,boss:null,bossFight:false,bossDefeated:false,
@@ -165,35 +167,37 @@ function prog(){return clamp((G.d-START)/(SEG*LAST),0,1)}
 function placeRow(d){
   if(trafficZone(d))return;
   const p=prog(),r=Math.random();
-  if(r<.5){
-    if(p>.1&&Math.random()<.55){const free=Math.floor(Math.random()*3);for(let l=0;l<3;l++)if(l!==free)gasCar(l,d)}
-    else gasCar(Math.floor(Math.random()*3),d);
-  }else if(r<.78){
-    const l=Math.floor(Math.random()*3),n=4+Math.floor(Math.random()*3),zig=Math.random()<.35,l2=l<2?l+1:l-1;
+  if(r<.64){
+    // a row of gas cars: always at least one free lane
+    const maxCars=p<.12?2:p<.5?3:3,n=1+Math.floor(Math.random()*maxCars);
+    const lanes=[0,1,2,3].sort(()=>Math.random()-.5).slice(0,Math.min(n,LANES-1));
+    for(const l of lanes)gasCar(l,d);
+  }else if(r<.84){
+    const l=Math.floor(Math.random()*LANES),n=4+Math.floor(Math.random()*3),zig=Math.random()<.35,l2=l<LANES-1?l+1:l-1;
     for(let i=0;i<n;i++)leaf(zig&&i%2?l2:l,d+i*70);
-  }else if(r<.86){
+  }else if(r<.91){
     const q=Math.random();
-    powerup(q<.3?'shield':q<.58?'boost15':q<.66?'boost2':q<.82?'repair':'battery',Math.floor(Math.random()*3),d);
+    powerup(q<.3?'shield':q<.58?'boost15':q<.66?'boost2':q<.82?'repair':'battery',Math.floor(Math.random()*LANES),d);
   }else{
-    const l=Math.floor(Math.random()*3);gasCar(l,d);leaf((l+1)%3,d+30);leaf((l+1)%3,d+100);
+    const l=Math.floor(Math.random()*LANES);gasCar(l,d);leaf((l+1)%LANES,d+30);leaf((l+1)%LANES,d+100);
   }
 }
 function spawnEvent(ev){
   ev.done=true;
   const d=ev.d;
   if(ev.t==='works'){
-    const lanes=Math.random()<.4?[Math.floor(Math.random()*3)]:(Math.random()<.5?[0,1]:[1,2]);
+    const w=1+Math.floor(Math.random()*3),st=Math.floor(Math.random()*(LANES-w+1)),lanes=[];for(let k=0;k<w;k++)lanes.push(st+k);
     for(let k=0;k<4;k++)for(const l of lanes)addObj({k:'works',lane:l,d:d+k*130,v:0,hl:22,hw:34,dmg:16});
   }else if(ev.t==='crash'){
-    const l=Math.floor(Math.random()*3);
+    const l=Math.floor(Math.random()*(LANES-1));
     addObj({k:'wreck',lane:l,d,v:0,hl:38,hw:20,dmg:18,col:pick(CAR_COLORS),rot:R(-.5,.5)});
     addObj({k:'wreck',lane:l,d:d+90,v:0,hl:36,hw:20,dmg:18,col:pick(CAR_COLORS),rot:R(-.4,.4)});
-    if(Math.random()<.6)addObj({k:'wreck',lane:(l+1)%3,d:d+170,v:0,hl:30,hw:18,dmg:16,col:pick(CAR_COLORS),rot:R(-.3,.3)});
+    if(Math.random()<.6)addObj({k:'wreck',lane:l+1,d:d+170,v:0,hl:30,hw:18,dmg:16,col:pick(CAR_COLORS),rot:R(-.3,.3)});
   }else if(ev.t==='jam'){
     let free=1;
     for(let k=0;k<4;k++){
-      if(Math.random()<.5)free=clamp(free+(Math.random()<.5?-1:1),0,2);
-      for(let l=0;l<3;l++)if(l!==free)gasCar(l,d+k*230,85);
+      if(Math.random()<.5)free=clamp(free+(Math.random()<.5?-1:1),0,LANES-1);
+      for(let l=0;l<LANES;l++)if(l!==free)gasCar(l,d+k*230,85);
     }
   }else if(ev.t==='train'){
     const dir=Math.random()<.5?1:-1;
@@ -205,7 +209,7 @@ function spawnEvent(ev){
 function updateSpawns(){
   while(G.spawnD<G.d+1500){
     placeRow(G.spawnD);
-    G.spawnD+=R(380,560)-prog()*90;
+    G.spawnD+=R(260,420)-prog()*70;
   }
   for(const ev of G.events)if(!ev.done&&G.d+1500>ev.d)spawnEvent(ev);
 }
@@ -243,7 +247,7 @@ function tryDoors(){
   if(!G||G.mode!=='playing'||G.dock||G.bossFight)return;
   const n=nearestStop(),s=STOPS[n.i];
   if(n.d>200){toast('No bus stop here. Look for the green bay on the right!');return}
-  if(G.lane!==LANES-1){toast('Get into the right lane, next to the platform!');return}
+  if(G.bx<ROAD_R-LANE_W){toast('Drive into the green bay on the right, next to the platform!');return}
   if(G.visited.has(n.i)){toast('You already stopped in '+s.name+'.');return}
   const i=n.i,q=[];let outs=0;
   for(const p of G.onboard)if(p.dest<=i){q.push({type:'out',p});outs++}
@@ -323,7 +327,7 @@ function hurt(base,what,x,y){
   if(dmg<=0.2){floater(x,y,'soft bump','#d8f277');sfx.bell();return}
   G.hull=Math.max(0,G.hull-dmg);G.crashes++;G.shake=Math.min(14,4+dmg*.5);
   sparks(x,y,12,'#ffd166');sfx.crash();floater(x,y,'−'+dmg.toFixed(dmg<10?1:0)+'% '+(what||''),'#ff7a59');
-  G.v=Math.max(V_MIN,G.v*.55);
+  if(sp>0)G.v=Math.max(V_MIN,G.v*.55);
   if(G.hull<=0)finish('wreck');
 }
 function smashCar(o){
@@ -397,29 +401,25 @@ function updateBoss(dt){
   b.t+=dt;
   if(b.dead){b.deadT+=dt;if(b.deadT>2.6&&G.mode==='playing')finish('win');return}
   b.stun=Math.max(0,b.stun-dt);
-  b.retarget-=dt;if(b.retarget<=0){b.retarget=R(1.1,2);b.target=Math.floor(Math.random()*3)}
+  b.retarget-=dt;if(b.retarget<=0){b.retarget=R(1.1,2);b.target=Math.floor(Math.random()*LANES)}
   b.x+=(laneX(b.target)-b.x)*Math.min(1,dt*(b.hp<=2?3.2:2.2));
   if(!b.stun){
     b.shootT-=dt;
     if(b.shootT<=0){
       b.shootT=b.hp<=2?1.4:2;
-      const n=b.hp<=2?2:1,used=[];
-      while(used.length<n){const l=Math.floor(Math.random()*3);if(!used.includes(l))used.push(l)}
+      const n=b.hp<=2?3:2,used=[];
+      while(used.length<n){const l=Math.floor(Math.random()*LANES);if(!used.includes(l))used.push(l)}
       for(const l of used)G.objs.push({k:'warn',lane:l,d:G.d+780,v:0,hl:1,hw:1,alive:true,alpha:1,t:0,warn:true});
       b.volley=used;b.throwT=.75;
     }
     if(b.throwT>0){b.throwT-=dt;if(b.throwT<=0){for(const l of b.volley)addObj({k:'barrel',lane:l,d:G.d+560,v:0,hl:20,hw:22,dmg:18});beep(140,.2,'square',.05)}}
   }
   b.orbT-=dt;
-  if(b.orbT<=0){b.orbT=2.3;if(G.charge<3&&!G.objs.some(o=>o.k==='orb'))powerup('orb',Math.floor(Math.random()*3),G.d+520)}
+  if(b.orbT<=0){b.orbT=2.3;if(G.charge<3&&!G.objs.some(o=>o.k==='orb'))powerup('orb',Math.floor(Math.random()*LANES),G.d+520)}
   if(Math.random()<dt*14)puff(b.x+R(-14,14),190,'#444a4f',1);
 }
 
 /* ================= update ================= */
-function setLane(n){
-  if(!G||G.mode!=='playing'||G.dock)return;
-  const l=clamp(G.lane+n,0,LANES-1);if(l!==G.lane){G.lane=l;sfx.bell()}
-}
 function updateWorld(dt){
   const g=G;
   const rainA=RAIN_ZONES.some(z=>g.d>z[0]&&g.d<z[1])?1:0,fogA=FOG_ZONES.some(z=>g.d>z[0]&&g.d<z[1])?1:0;
@@ -440,26 +440,34 @@ function update(dt0){
   const vmax=g.battery<=0?V_LOW:V_MAX;g.limp=g.battery<=0;
   if(g.dock)runDock(dt);
   else{
-    let tgt=V_CRUISE;if(input.up)tgt=vmax;else if(input.down)tgt=V_MIN;
+    let tgt=V_CRUISE;if(input.up)tgt=vmax;else if(input.down)tgt=-REV_MAX;
     if(tgt>vmax)tgt=vmax;
     if(g.v<tgt)g.v=Math.min(tgt,g.v+(input.up?230:160)*dt);else g.v=Math.max(tgt,g.v-(input.down?520:130)*dt);
     if(g.limp&&g.v>V_LOW)g.v=Math.max(V_LOW,g.v-260*dt);
   }
   const sp=veff(),move=sp*dt;
   g.d+=move;
-  // lane position (slower on a wet road)
-  const target=laneX(g.lane),rate=g.rain>.3?7:11,old=g.bx;
-  g.bx+=(target-g.bx)*Math.min(1,dt*rate);
-  g.tilt=lerp(g.tilt,clamp((g.bx-old)/Math.max(dt,.001)*.0011,-.16,.16),Math.min(1,dt*12));
+  // steering: hold left / right, the bus slides with a little momentum (slower on a wet road)
+  const dir=(input.right?1:0)-(input.left?1:0);
+  if(g.dock){g.bvx=0;g.bx+=(laneX(LANES-1)-g.bx)*Math.min(1,dt*8)}
+  else{
+    g.bvx+=dir*LAT_ACC*(g.rain>.3?.7:1)*dt;
+    if(!dir)g.bvx*=Math.max(0,1-9*dt);
+    g.bvx=clamp(g.bvx,-LAT_MAX,LAT_MAX);
+    const lo=ROAD_L+BUS_HW+3,hi=ROAD_R-BUS_HW-3;
+    g.bx+=g.bvx*dt;if(g.bx<lo){g.bx=lo;g.bvx=0}else if(g.bx>hi){g.bx=hi;g.bvx=0}
+  }
+  g.tilt=lerp(g.tilt,clamp(g.bvx/LAT_MAX*.13,-.16,.16),Math.min(1,dt*12));
+  if(g.d<START-2200){g.d=START-2200;if(g.v<0)g.v=0}
   // battery + CO2
   if(!g.bossFight){
-    g.battery=Math.max(0,g.battery-dt*(.22+sp/V_MAX*.34)*(g.boost?1.5:1));
-    g.busKg+=(kmAt(g.d)-kmAt(g.d-move))*BUS_KG;
+    g.battery=Math.max(0,g.battery-dt*(.22+Math.abs(sp)/V_MAX*.34)*(g.boost?1.5:1));
+    if(move>0)g.busKg+=(kmAt(g.d)-kmAt(g.d-move))*BUS_KG;
   }
   let liveKg=0;for(const p of g.onboard)liveKg+=Math.max(0,kmAt(g.d)-p.boardKm)*CAR_KG;
   g.carKg=g.carDelivered+liveKg;
   if(!g.boss)g.clean=clamp((g.carKg-g.busKg)/CLEAN_TARGET,0,1);
-  g.score+=sp*dt*.02;
+  g.score+=Math.max(0,sp)*dt*.02;
   // objects
   for(const o of g.objs){
     if(!o.alive)continue;
@@ -476,7 +484,7 @@ function update(dt0){
   // hints + missed stops
   for(let i=0;i<STOPS.length;i++){
     const s=STOPS[i];
-    if(g.hint<i&&g.d>s.d-1250&&!g.visited.has(i)&&!g.bossFight){g.hint=i;toast(s.name+' bus stop ahead: right lane, then press Space / Doors.',3.2)}
+    if(g.hint<i&&g.d>s.d-1250&&!g.visited.has(i)&&!g.bossFight){g.hint=i;toast(s.name+' bus stop ahead: drive into the green bay on the right, then press Space / Doors.',3.2)}
     if(!g.visited.has(i)&&!g.missed.has(i)&&g.d>s.d+260){g.missed.add(i);if(i===LAST)startBoss();else toast('You missed the stop in '+s.name+'. Those passengers will wait for the next bus.',2.8)}
   }
   if(g.battery<=0&&!g.warnedBatt){g.warnedBatt=true;toast('Battery empty! Grab leaves or ⚡ pickups, or stop at a bus bay.',2.8)}
@@ -502,7 +510,7 @@ function stars(saved,delivered,crashes,animalHits,boss){
 }
 function finish(reason){
   const g=G;if(g.mode==='end')return;
-  g.mode='end';g.endReason=reason;input.up=input.down=false;engineSet(0,false);
+  g.mode='end';g.endReason=reason;clearInput();engineSet(0,false);
   const win=reason==='win',saved=g.carKg-g.busKg;
   const timeBonus=win?Math.max(0,Math.round((420-g.t)*2)):0;
   const total=Math.round(g.score)+Math.max(0,Math.round(saved*2))+timeBonus;
@@ -551,7 +559,7 @@ function makeAsphalt(){
 function kindAt(d){const s=Math.floor((d-START)/SEG);return BIO[clamp(s+1,0,BIO.length-1)]}
 const seaAt=d=>clamp(1-(d-(START+SEG*1.15))/900,0,1);
 const lakeAt=d=>Math.max(smooth(1-Math.abs(d-STOPS[7].d)/1500),smooth((d-(STOPS[8].d-1800))/900));
-function waterEdge(d){const a=Math.max(seaAt(d),lakeAt(d));return a<=.01?0:a*(44+noise1(d/130)*26)}
+function waterEdge(d){const a=Math.max(seaAt(d),lakeAt(d));return a<=.01?0:a*(52+noise1(d/130)*34)}
 function tree(x,y,r,pine,tone){
   ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(x+r*.35,y+r*.4,r,r*.85,0,0,6.283);ctx.fill();
   if(pine){
@@ -611,8 +619,8 @@ function drawGround(){
       if(rnd(sd+3)<.34)continue;
       const left=s===0;
       if(nearStop(d,left?170:190))continue;
-      let x=left?10+rnd(sd+4)*72:ROAD_R+14+rnd(sd+4)*60;
-      if(left){const e=waterEdge(d);if(e>8){if(e>58)continue;x=Math.max(x,e+16)}}
+      let x=left?10+rnd(sd+4)*(ROAD_L-40):ROAD_R+14+rnd(sd+4)*(ROAD_L-50);
+      if(left){const e=waterEdge(d);if(e>8){if(e>ROAD_L-50)continue;x=Math.max(x,e+16)}}
       marginItem(kind,x,y+rnd(sd+6)*30-15,sd,left);
     }
   }
@@ -808,7 +816,7 @@ function drawBus(){
   ctx.fillStyle='#1f5f86';
   for(let k=0;k<3;k++){const py=-hl+28+k*29;rr(-hw+7,py,hw*2-14,25,3);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(0,py+25);ctx.moveTo(-hw+7,py+12.5);ctx.lineTo(hw-7,py+12.5);ctx.stroke()}
   ctx.fillStyle='#fff6c0';ctx.fillRect(-hw+2,-hl-1,6,3);ctx.fillRect(hw-8,-hl-1,6,3);
-  const braking=input.down||G.dock;ctx.fillStyle=braking?'#ff3b30':'#a02a2a';ctx.fillRect(-hw+2,hl-2,7,3);ctx.fillRect(hw-9,hl-2,7,3);
+  const braking=input.down||G.dock;ctx.fillStyle=G.v<-5?'#ffffff':braking?'#ff3b30':'#a02a2a';ctx.fillRect(-hw+2,hl-2,7,3);ctx.fillRect(hw-9,hl-2,7,3);
   if(braking){ctx.fillStyle='rgba(255,59,48,.35)';ctx.fillRect(-hw-2,hl,hw*2+4,8)}
   if(G.hull<45){ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-hw+3,-hl+44);ctx.lineTo(-2,-hl+56);ctx.lineTo(6,-hl+50);ctx.moveTo(hw-4,hl-40);ctx.lineTo(4,hl-52);ctx.stroke()}
   ctx.restore();
@@ -943,7 +951,7 @@ function buildRoute(){
 function setText(node,v){if(node._v!==v){node._v=v;node.textContent=v}}
 function updateHud(){
   const g=G;
-  setText(el.speed,Math.round(veff()/SPEED_K));
+  setText(el.speed,(g.v<-1?'R ':'')+Math.round(Math.abs(veff())/SPEED_K));
   const b=Math.round(g.battery);
   setText(el.batt,b+'%');el.battBar.style.width=b+'%';el.battBar.parentElement.dataset.low=b<25?'1':'0';
   const h=Math.round(g.hull);
@@ -964,7 +972,7 @@ function updateHud(){
   if(ni<0)ni=LAST;
   const km=Math.max(0,kmAt(STOPS[ni].d)-kmAt(g.d));
   setText(el.next,g.boss?(g.boss.dead?'Smog Truck purified!':'BOSS: Smog Truck ('+g.boss.hp+' left)'):STOPS[ni].name+' · '+km.toFixed(1)+' km');
-  root.dataset.dist=String(Math.round(STOPS[ni].d-g.d));root.dataset.mode=g.mode;root.dataset.lane=String(g.lane);
+  root.dataset.dist=String(Math.round(STOPS[ni].d-g.d));root.dataset.mode=g.mode;
   const pct=(clamp((g.d-STOPS[0].d)/(STOPS[LAST].d-STOPS[0].d),0,1)*100).toFixed(1)+'%';
   el.prog.style.setProperty('--p',pct);root.style.setProperty('--p',pct);
   const near=nearestStop();
@@ -985,7 +993,7 @@ function frame(ts){
   const dt=Math.min(0.05,(ts-lastT)/1000||0);lastT=ts;
   if(visible&&G){
     const t0=DEBUG?performance.now():0;
-    if(G.mode==='playing'){update(dt);engineSet(veff(),true)}
+    if(G.mode==='playing'){update(dt);engineSet(Math.abs(veff()),true)}
     else if(G.mode==='intro'||G.mode==='end'){G.d+=250*dt;TT+=dt;if(G.d>STOPS[3].d)G.d=START-1500;G.bx=laneX(1)}
     const t1=DEBUG?performance.now():0;
     render();
@@ -1022,7 +1030,7 @@ function jumpToBoss(){
   consolePaused=false;consoleBox.hidden=true;consoleBtn.setAttribute('aria-expanded','false');
   ensurePlaying();
   const g=G;g.cheats=true;
-  g.onboard.length=0;g.objs.length=0;g.parts.length=0;g.floaters.length=0;g.hull=100;g.battery=100;g.dock=null;g.v=V_CRUISE;g.lane=1;
+  g.onboard.length=0;g.objs.length=0;g.parts.length=0;g.floaters.length=0;g.hull=100;g.battery=100;g.dock=null;g.v=V_CRUISE;g.bx=laneX(1);g.bvx=0;
   for(let i=0;i<STOPS.length;i++)g.visited.add(i);
   g.d=STOPS[LAST].d+700;g.spawnD=g.d+99999;g.bossFight=false;g.boss=null;
   startBoss();
@@ -1095,13 +1103,13 @@ function keepInView(){
 function startGame(){
   ensureAudio();if(actx&&actx.state==='suspended')actx.resume();
   newGame('playing');buildRoute();setPlaying();engineOn();
-  input.up=input.down=false;
-  toast('Change lanes with ← → (or swipe). ↑ faster, ↓ brake. Collect leaves and dodge the gas cars!',3.6);
+  clearInput();
+  toast('Steer with ← → (or swipe). ↑ faster, ↓ brake and reverse. Dodge the gas cars, grab the leaves!',3.6);
   keepInView();updateHud();
 }
 function pauseGame(silent){
   if(!G||G.mode!=='playing')return;
-  G.mode='paused';input.up=input.down=false;engineSet(0,false);
+  G.mode='paused';clearInput();engineSet(0,false);
   if(silent!==true){$('game-pause').hidden=false;$('game-resume').focus({preventScroll:true})}
   root.classList.remove('is-playing');
 }
@@ -1110,7 +1118,7 @@ function resumeGame(){
   if(!consoleBox.hidden){consoleBox.hidden=true;consoleBtn.setAttribute('aria-expanded','false')}
   G.mode='playing';$('game-pause').hidden=true;root.classList.add('is-playing');
 }
-const THROTTLE={ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};
+const THROTTLE={ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right'};
 window.addEventListener('keydown',e=>{
   if(!G||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.target===consoleInput){if(e.key==='Escape'){e.preventDefault();closeConsole()}return}
@@ -1118,19 +1126,17 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&fullActive()&&pseudoFull&&G.mode!=='playing'){exitFull();return}
   if(G.mode!=='playing'&&G.mode!=='paused')return;
   const t=THROTTLE[e.key];
-  const lane=(e.key==='ArrowLeft'||e.key==='a'||e.key==='A')?-1:(e.key==='ArrowRight'||e.key==='d'||e.key==='D')?1:0;
   const special=e.key===' '||e.key==='Spacebar'||e.key==='p'||e.key==='P'||e.key==='Escape'||e.key==='h'||e.key==='H';
-  if(t||lane||special){if(visible||G.mode==='paused')e.preventDefault()}
+  if(t||special){if(visible||G.mode==='paused')e.preventDefault()}
   if(e.target&&e.target.tagName==='BUTTON'&&(e.key===' '||e.key==='Enter')&&G.mode==='paused')return;
   if(G.mode==='paused'){if(e.key==='p'||e.key==='P'||e.key==='Escape')resumeGame();return}
   if(t){input[t]=true;return}
-  if(lane){if(!e.repeat)setLane(lane);return}
   if(e.key===' '||e.key==='Spacebar'){if(!e.repeat)tryDoors()}
   else if(e.key==='h'||e.key==='H'){if(!e.repeat)honk()}
   else if(e.key==='p'||e.key==='P'||e.key==='Escape')pauseGame();
 });
 window.addEventListener('keyup',e=>{const t=THROTTLE[e.key];if(t)input[t]=false});
-window.addEventListener('blur',()=>{input.up=input.down=false;if(G&&G.mode==='playing')pauseGame()});
+window.addEventListener('blur',()=>{clearInput();if(G&&G.mode==='playing')pauseGame()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.mode==='playing')pauseGame()});
 function holdButton(id,key){
   const b=$(id);if(!b)return;
@@ -1146,7 +1152,7 @@ function tapButton(id,fn){
   b.addEventListener('contextmenu',e=>e.preventDefault());
 }
 holdButton('touch-gas','up');holdButton('touch-brake','down');
-tapButton('touch-left',()=>setLane(-1));tapButton('touch-right',()=>setLane(1));
+holdButton('touch-left','left');holdButton('touch-right','right');
 $('touch-doors').addEventListener('click',()=>tryDoors());
 $('touch-honk').addEventListener('click',()=>honk());
 // swipe on the road: left / right change lane
@@ -1155,7 +1161,7 @@ canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;sw={
 canvas.addEventListener('pointermove',e=>{
   if(!sw||sw.id!==e.pointerId)return;
   const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
-  if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)*1.2){setLane(dx>0?1:-1);sw.x=e.clientX;sw.y=e.clientY}
+  if(G&&G.mode==='playing'&&Math.abs(dx)>6&&Math.abs(dx)>Math.abs(dy)*.8){G.bvx=clamp(G.bvx+dx*9,-LAT_MAX,LAT_MAX);sw.x=e.clientX;sw.y=e.clientY}
 });
 const swEnd=()=>{sw=null};canvas.addEventListener('pointerup',swEnd);canvas.addEventListener('pointercancel',swEnd);
 $('game-start').addEventListener('click',startGame);
@@ -1223,7 +1229,7 @@ function resize(){
   const dpr=Math.min(window.devicePixelRatio||1,2);
   const cw=Math.max(1,Math.round(r.width*dpr)),chh=Math.max(1,Math.round(r.width*dpr*H/W));
   if(canvas.width!==cw||canvas.height!==chh){canvas.width=cw;canvas.height=chh}
-  TS=clamp(520/(r.width||W),1,1.5);
+  TS=clamp(640/(r.width||W),1,2);
 }
 canvas.addEventListener('contextlost',e=>{e.preventDefault()});
 canvas.addEventListener('contextrestored',()=>{makeAsphalt();resize()});
@@ -1237,7 +1243,7 @@ if('IntersectionObserver' in window){
     if(!visible)hideTimer=setTimeout(()=>{if(!visible&&G&&G.mode==='playing')pauseGame()},900);
   },{threshold:0}).observe(stage);
 }
-if(DEBUG)window.__ECOBUS={startBoss,ecoWave,PERF,get G(){return G},input,tryDoors,honk,finish,STOPS,runConsole,setLane,gasCar,laneX,sy};
+if(DEBUG)window.__ECOBUS={startBoss,ecoWave,PERF,get G(){return G},input,tryDoors,honk,finish,STOPS,runConsole,gasCar,laneX,sy};
 
 makeAsphalt();newGame('intro');buildRoute();resize();updateHud();
 $('game-best').textContent=best?'Best score: '+best.toLocaleString('en'):'';
