@@ -286,6 +286,12 @@ function tryDoors(){
   let free=CAP-(G.onboard.length-outs);
   const wait=G.waiting[i];
   for(let k=0;k<wait.length&&free>0;k++){q.push({type:'in',p:wait[k]});free--}
+  if(!q.length&&i===LAST&&!G.bossLevel&&G.bossT<=0){
+    // empty bus at the end of the line: the boss still appears
+    G.vx=0;G.vy=0;G.visited.add(i);G.bossT=1.4;
+    toast('End of the line, Bohinj! But something blocks the road...',2.6);
+    return;
+  }
   if(!q.length){
     toast(wait.length?'The bus is full! Passengers can’t get on.':'Nobody wants to get on or off here.');
     return;
