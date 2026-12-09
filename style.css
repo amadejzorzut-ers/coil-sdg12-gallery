@@ -134,7 +134,7 @@ code{background:rgba(255,255,255,.08);padding:2px 6px;border-radius:6px;font-siz
 .tip-grid p{margin:0;color:var(--muted)}
 
 /* JOURNEY */
-.timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;position:relative;margin-bottom:22px}
+.timeline{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;position:relative;margin-bottom:22px}
 .timeline>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px;position:relative;overflow:hidden}
 .timeline>div::before{content:"";position:absolute;left:0;top:0;height:4px;width:100%;background:linear-gradient(90deg,var(--mint),var(--lime))}
 .timeline b{font-family:var(--display);font-size:3rem;line-height:1;color:rgba(216,242,119,.9)}
