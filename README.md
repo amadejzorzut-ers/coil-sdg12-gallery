@@ -9,7 +9,7 @@ It asks one question: *how can we make technology last longer and create less el
 - **The problem:** electronic waste, with key figures (source: UN Global E-waste Monitor 2024).
 - **Photo gallery:** filters (challenge / solutions / behind the scenes) and a photo viewer.
 - **Take action:** an interactive **quiz**, an instant **survey** and three actions you can take today.
-- **Play:** *Eco Bus Slovenia*, a top-down driving game. Drive an electric bus from Piran to Bohinj, carry passengers, avoid traffic and accidents, watch the CO2 meter and beat the boss. Type `/boss` in the in-game console to jump straight to the boss fight.
+- **Play:** *Eco Bus Slovenia*, a vertical lane-runner. The bus drives up the screen from Piran to Bohinj: change lanes (arrow keys or swipe), speed up or brake, dodge gas cars, roadworks, crashes, animals and trains, grab boosts (x1.5 / x2, which smash gas cars), shields and repairs, stop at the bus bays to carry passengers, watch the CO2 meter and beat the Smog Truck boss. Press `/` for the in-game console: `/help`, `/kill`, `/boost 1.5`, `/boost 2`, `/boss`, `/shield`, `/god`, `/goto bled`, `/rain`, `/night` and more.
 - **Our journey** and **Meet the creators** (both introduction videos).
 - Works on phones, with a full-screen mode and touch controls for the game.
 
