@@ -24,12 +24,15 @@ const BUS_KG=0.25;            // kg CO2 per km for the whole electric bus (estim
 const HL=75,HW=20;            // half length / half width of the bus
 const DOOR_OFF=38;            // door position in front of the bus centre
 const ZONE_X=64;              // how close the door must be to the stop sign
-const ROAD_N=180,ROAD_S=380;  // road edges (y)
-const LANES=[205,255,305,355];// lane centres: 0,1 = westbound (oncoming), 2,3 = eastbound (ours)
+const ROAD_N=156,ROAD_S=396;  // road edges (y): a wide road, four lanes of 60 px
+const LANES=[186,246,306,366];// lane centres: 0,1 = westbound (oncoming), 2,3 = eastbound (ours)
+const MID=276,EBY=336;        // the median, and the line between our two lanes
 const BAY_D=60;               // depth of the bus bay
-const PLAT_Y=450;             // y of the bus stop platform
+const BAY_FULL=170,BAY_TAPER=300; // the bay is full depth near the sign and opens gently (a shallow angle) towards the road
+const PLAT_Y=464;             // y of the bus stop platform
 const BUS_SX=300;             // bus is drawn at this screen x
-const MAXV=560,ACC=250,BRK=700,DRAG=100,REV_ACC=190,REV_MAX=160,LAT=250;
+const MAXV=560,ACC=250,BRK=700,DRAG=100,REV_ACC=190,REV_MAX=160;
+const WHEELBASE=100;           // how sharply the bus can turn
 const CLEAN_TARGET=260;       // kg CO2 saved that makes the air fully clear
 
 const STOPS=[
@@ -52,8 +55,9 @@ const RAIN_ZONES=[{a:14600,b:17600},{a:23800,b:25800},{a:42800,b:45200}];
 const FOG_ZONES=[{a:37400,b:40200}];
 const RIVERS=[{x:6800,w:70},{x:12400,w:80},{x:21000,w:60},{x:29000,w:90},{x:32800,w:70},{x:35700,w:80},{x:43000,w:70}];
 // scripted things that happen along the road
+const CUT_INS=false;          // careless drivers who swerve in front of the bus (off: the game is friendlier)
 const EVENTS=[
- {t:'works',x:2500,lane:3,len:900},
+ {t:'works',x:2500,lane:3,len:700},
  {t:'cross',x:4300,kind:'fox'},
  {t:'crash',x:7600},
  {t:'cross',x:9800,kind:'deer'},
@@ -62,25 +66,15 @@ const EVENTS=[
  {t:'cross',x:17900,kind:'deer'},
  {t:'bus',x:21200,lane:3},
  {t:'cross',x:22600,kind:'fox'},
- {t:'crash',x:23500},
- {t:'accB',x:27300},
- {t:'jam',x:28300,len:950},
- {t:'works',x:30700,lane:2,len:800},
+ {t:'crash',x:26200},
+ {t:'jam',x:28300,len:650},
+ {t:'works',x:30700,lane:2,len:600},
  {t:'cross',x:32300,kind:'fox'},
  {t:'train',x:34900},
  {t:'accA',x:38900,lane:3},
  {t:'cross',x:40700,kind:'deer'},
  {t:'cross',x:43500,kind:'sheep'},
- {t:'crash',x:44300},
- {t:'works',x:45000,lane:3,len:700},
- {t:'cross',x:46100,kind:'deer'},
- {t:'bus',x:8800,lane:2},
- {t:'crash',x:16700},
- {t:'cross',x:19800,kind:'deer'},
- {t:'works',x:25200,lane:2,len:700},
- {t:'crash',x:32900},
- {t:'cross',x:35400,kind:'deer'},
- {t:'cross',x:37200,kind:'fox'}
+ {t:'cross',x:46100,kind:'deer'}
 ];
 
 const SHIRTS=['#ff7a59','#45c1ff','#ffd166','#a78bfa','#2dd4a7','#f472b6','#fb923c','#e5e7eb'];
@@ -105,7 +99,7 @@ function zoneAt(zs,x,f){let r=0;for(const z of zs)r=Math.max(r,clamp((x-(z.a-f))
 // part of the bay depth that is open at world x (0 = ordinary road, 1 = full bus bay)
 function bayAmt(x){
   let best=0;
-  for(const s of STOPS){const d=Math.abs(x-s.x);best=Math.max(best,d<=150?1:d<250?1-(d-150)/100:0)}
+  for(const s of STOPS){const d=Math.abs(x-s.x);best=Math.max(best,d<=BAY_FULL?1:d<BAY_FULL+BAY_TAPER?1-(d-BAY_FULL)/BAY_TAPER:0)}
   return best;
 }
 function nearestStop(bx){
@@ -133,7 +127,7 @@ function newGame(){
     return list;
   });
   G={
-    mode:'intro',busX:STOPS[0].x-DOOR_OFF-560,busY:LANES[3],vx:0,vy:0,heading:0,
+    mode:'intro',busX:STOPS[0].x-DOOR_OFF-560,busY:LANES[3],vx:0,vy:0,heading:0,steer:0,sp:0,ex:HL-3,ey:HW-2,cheats:false,
     battery:100,hull:100,t:0,score:0,delivered:0,tokensGot:0,carDelivered:0,carKg:0,busKg:0,
     onboard:[],waiting,doors:{busy:false,queue:[],timer:0,closeT:0,idx:-1},
     walkers:[],particles:[],floaters:[],rings:[],toast:null,tokens:[],
@@ -169,7 +163,7 @@ function buildWorld(){
 }
 function cone(x,y){G.props.push({t:'cone',x,y})}
 function taper(x0,x1,laneY,n){
-  const yB=330;           // boundary between the two eastbound lanes
+  const yB=EBY;           // boundary between the two eastbound lanes
   for(let i=0;i<n;i++){const t=i/(n-1);cone(lerp(x0,x1,t),lerp(yB,laneY,t))}
 }
 function buildAccidentA(ev){
@@ -186,9 +180,9 @@ function buildAccidentB(ev){
   const x=ev.x;
   wreck(x,LANES[2],.3);
   wreck(x+38,LANES[3],-.4);
-  wreck(x+86,330,1.2);
+  wreck(x+86,EBY,1.2);
   for(let i=0;i<5;i++){cone(x-360+i*14,LANES[2]+(i%2?-8:8));cone(x-360+i*14,LANES[3]+(i%2?-8:8))}
-  G.props.push({t:'triangle',x:x-140,y:LANES[2]},{t:'triangle',x:x-140,y:LANES[3]},{t:'sign',x:x-700,y:ROAD_S+10,text:'ACCIDENT'},{t:'people',x:x-60,y:330,n:3});
+  G.props.push({t:'triangle',x:x-140,y:LANES[2]},{t:'triangle',x:x-140,y:LANES[3]},{t:'sign',x:x-700,y:ROAD_S+10,text:'ACCIDENT'},{t:'people',x:x-60,y:EBY,n:3});
   ev.zone=[x-40,x+130];
 }
 function buildBrokenBus(ev){
@@ -209,7 +203,7 @@ function buildWorks(ev){
 function buildCrossers(ev){
   const n=ev.kind==='sheep'?6:1;
   for(let i=0;i<n;i++){
-    G.crossers.push({ev,animal:ev.kind,kind:'crosser',vx:0,x:ev.x+(i-n/2)*(ev.kind==='sheep'?26:0)+(ev.kind==='sheep'?Math.random()*14:0),y:132-(ev.kind==='sheep'?Math.random()*30:0),
+    G.crossers.push({ev,animal:ev.kind,kind:'crosser',vx:0,x:ev.x+(i-n/2)*(ev.kind==='sheep'?26:0)+(ev.kind==='sheep'?Math.random()*14:0),y:ROAD_N-44-(ev.kind==='sheep'?Math.random()*30:0),
       hw:ev.kind==='sheep'?13:ev.kind==='deer'?20:16,hh:ev.kind==='sheep'?11:14,speed:ev.kind==='sheep'?40:ev.kind==='deer'?74:90,
       state:'idle',t:0,pause:0,paused:false,hurry:0,hit:false,ph:Math.random()*6,delay:ev.kind==='sheep'?i*.5:0});
   }
@@ -283,9 +277,9 @@ newGame();
 /* ================= doors ================= */
 function tryDoors(){
   if(!G||G.mode!=='playing'||G.doors.busy)return;
-  if(Math.abs(G.vx)>20||Math.abs(G.vy)>22){toast('Stop the bus first!');return}
+  if(Math.hypot(G.vx,G.vy)>22){toast('Stop the bus first!');return}
   const n=nearestStop(G.busX);
-  if(n.d>=ZONE_X||G.busY<398){toast('Park in the bus bay, with the door next to the stop sign.');return}
+  if(n.d>=ZONE_X||G.busY<ROAD_S+12||Math.abs(G.heading)>.3){toast(Math.abs(G.heading)>.3?'Straighten the bus before you open the doors.':'Park in the bus bay, with the door next to the stop sign.');return}
   const i=n.i,q=[];
   let outs=0;
   for(const p of G.onboard)if(p.dest<=i){q.push({type:'out',p});outs++}
@@ -297,17 +291,17 @@ function tryDoors(){
     return;
   }
   G.vx=0;G.vy=0;
-  if(n.d<20&&G.busY>=412){G.perfect++;G.score+=50;floater(G.busX+DOOR_OFF,G.busY-30,'PERFECT PARK +50','#ffd166');sfx.perfect()}
+  if(n.d<22&&G.busY>=ROAD_S+30&&Math.abs(G.heading)<.12){G.perfect++;G.score+=50;floater(G.busX+DOOR_OFF,G.busY-30,'PERFECT PARK +50','#ffd166');sfx.perfect()}
   else if(n.d<42){G.score+=20;floater(G.busX+DOOR_OFF,G.busY-30,'Nice park +20','#d8f277')}
   G.doors={busy:true,queue:q,timer:0.2,closeT:-1,idx:i};
   G.visited.add(i);
-  if(!G.repaired.has(i)&&G.hull<100){G.repaired.add(i);G.hull=Math.min(100,G.hull+12);floater(G.busX,G.busY-50,'+12% hull (mechanic)','#2dd4a7')}
+  if(!G.repaired.has(i)&&G.hull<100){G.repaired.add(i);G.hull=Math.min(100,G.hull+15);floater(G.busX,G.busY-50,'+15% hull (mechanic)','#2dd4a7')}
   sfx.ding();
   toast('Doors open at '+STOPS[i].name);
 }
 function runDoors(dt){
   const d=G.doors;if(!d.busy)return;
-  G.battery=Math.min(100,G.battery+10*dt);
+  G.battery=Math.min(100,G.battery+12*dt);
   if(d.queue.length){
     d.timer-=dt;
     while(d.timer<=0&&d.queue.length){
@@ -379,12 +373,12 @@ function spawnTraffic(dt){
   const sx=camX+W+320;
   if(g.eastTimer<=0){
     const jam=inJam(sx);
-    g.eastTimer=jam?.6+Math.random()*.4:1.1+Math.random()*1.6;
-    if(!g.boss)spawnNpc(1,sx,pick([2,3]),jam?85+Math.random()*30:130+Math.random()*170,randType());
+    g.eastTimer=jam?1+Math.random()*.6:3.2+Math.random()*3.4;
+    if(!g.boss)spawnNpc(1,sx,pick([2,3]),jam?90+Math.random()*30:120+Math.random()*120,randType());
   }
   if(g.westTimer<=0){
-    g.westTimer=g.boss?2.2+Math.random()*2:.75+Math.random()*1.5;
-    spawnNpc(-1,sx,pick([0,1]),320+Math.random()*200,randType());
+    g.westTimer=g.boss?3.5+Math.random()*3:2.6+Math.random()*3;
+    spawnNpc(-1,sx,pick([0,1]),250+Math.random()*110,randType());
   }
   // keep the list short
   if(g.npcs.length>46)g.npcs.splice(0,g.npcs.length-46);
@@ -417,7 +411,7 @@ function laneFreeNoBus(n,ty){
 function updateNpc(n,dt){
   n.lcCd-=dt;n.nudge-=dt;
   // careless drivers: they blink for a moment and then cut into the other lane, often right in front of the bus
-  if(n.dir>0&&!G.boss&&n.type!=='truck'){
+  if(CUT_INS&&n.dir>0&&!G.boss&&n.type!=='truck'){
     if(n.blink>0){n.blink-=dt;if(n.blink<=0){const o=n.lane===2?3:2;n.lane=o;n.targetY=LANES[o];n.lcCd=3}}
     else{
       n.cutT=(n.cutT===undefined?4+Math.random()*8:n.cutT)-dt;
@@ -457,7 +451,7 @@ function buildBoxes(){
   const g=G;
   boxes.length=0;
   g.busBox=g.busBox||{kind:'bus',isBus:true,hw:HL-2,hh:HW};
-  g.busBox.x=g.busX;g.busBox.y=g.busY;g.busBox.vx=g.vx;
+  g.busBox.x=g.busX;g.busBox.y=g.busY;g.busBox.vx=g.vx;g.busBox.hw=(g.ex||HL-3)+2;g.busBox.hh=(g.ey||HW-2)+2;
   boxes.push(g.busBox);
   for(const s of g.statics)if(!s.dead)boxes.push(s);
   for(const n of g.npcs)boxes.push(n);
@@ -466,7 +460,7 @@ function buildBoxes(){
   for(const h of g.hazards)if(!h.dead)boxes.push(h);
   for(const ev of g.events){
     if(ev.t!=='train')continue;
-    if(ev.arms>.55)boxes.push(ev.barrier=ev.barrier||{kind:'barrier',x:ev.x,y:280,hw:22,hh:104,vx:0,static:true});
+    if(ev.arms>.55)boxes.push(ev.barrier=ev.barrier||{kind:'barrier',x:ev.x,y:MID,hw:22,hh:(ROAD_S-ROAD_N)/2+4,vx:0,static:true});
     if(ev.state==='closed')boxes.push(ev.trainBox=Object.assign(ev.trainBox||{kind:'train',x:ev.x,hw:20,hh:260,vx:0,static:true},{y:ev.train,vy:360}));
   }
 }
@@ -474,45 +468,59 @@ function updatePlayer(dt){
   const g=G;
   const noPower=g.battery<=0;
   const maxV=noPower?110:MAXV,revMax=noPower?60:REV_MAX;
-  const grip=1-.45*g.rain;
+  const grip=1-.3*g.rain;
   const busy=g.doors.busy;
   const right=input.right&&!busy,left=input.left&&!busy;
-  if(busy){g.vx=0;g.vy=0}
+  // speed along the direction the bus is pointing
+  const c0=Math.cos(g.heading),s0=Math.sin(g.heading);
+  let sp=g.vx*c0+g.vy*s0;
+  if(busy){sp=0;g.vx=0;g.vy=0;g.steer=0}
   else{
+    const sp0=sp;
     let a=0;
-    if(right&&!left)a=g.vx<-1?BRK*grip:ACC*grip*(noPower?.4:1);
-    else if(left&&!right)a=g.vx>1?-BRK*grip:-REV_ACC*(noPower?.5:1);
-    if(a!==0)g.vx+=a*dt;
-    if(a===0){const dec=DRAG*dt;if(Math.abs(g.vx)<=dec)g.vx=0;else g.vx-=Math.sign(g.vx)*dec}
-    if(g.vx>maxV)g.vx=Math.max(maxV,g.vx-320*dt);
-    if(g.vx<-revMax)g.vx=Math.min(-revMax,g.vx+320*dt);
-    // sideways steering: easier when rolling, always possible so you can nudge into the bay
-    const auth=clamp(.32+Math.abs(g.vx)/380,.32,1)*(.72+.28*grip);
+    if(right&&!left)a=sp<-1?BRK*grip:ACC*grip*(noPower?.4:1);
+    else if(left&&!right)a=sp>1?-BRK*grip:-REV_ACC*(noPower?.5:1);
+    if(a!==0)sp+=a*dt;
+    else{const dec=DRAG*dt;if(Math.abs(sp)<=dec)sp=0;else sp-=Math.sign(sp)*dec}
+    if(sp>maxV)sp=Math.max(maxV,sp-320*dt);
+    if(sp<-revMax)sp=Math.min(-revMax,sp+320*dt);
+    // engine and brakes push along the direction the bus points
+    g.vx+=c0*(sp-sp0);g.vy+=s0*(sp-sp0);
+    // The bus steers like a real vehicle: the front wheels turn, the nose swings round while it rolls,
+    // and it cannot turn on the spot. Up / Down always move it towards the top / bottom of the screen,
+    // also when reversing.
     const dir=(input.down?1:0)-(input.up?1:0);
-    g.vy+=(dir*LAT*auth-g.vy)*Math.min(1,dt*(3+7*grip));
-    if(dir===0&&Math.abs(g.vy)<4)g.vy=0;
+    g.steer+=(dir-g.steer)*Math.min(1,dt*5.5);
+    const maxSteer=.55/(1+Math.abs(sp)/300);
+    g.heading+=sp/WHEELBASE*Math.tan(maxSteer*g.steer)*dt;
+    // it straightens up by itself when you let go of the steering
+    if(dir===0)g.heading-=g.heading*Math.min(1,(Math.abs(sp)>20?1.6:1.4)*dt);
+    g.heading=clamp(g.heading,-.6,.6);
+    // the tyres pull the bus's motion round to where it now points, but not instantly (looser in the rain)
+    const c1=Math.cos(g.heading),s1=Math.sin(g.heading),side=-g.vx*s1+g.vy*c1,kg=Math.min(1,dt*(1.5+5.5*grip));
+    g.vx+=s1*side*kg;g.vy-=c1*side*kg;
   }
-  // move + keep on the road
+  g.sp=g.vx*Math.cos(g.heading)+g.vy*Math.sin(g.heading);sp=g.sp;
+  // move + keep on the road (the turned bus is a little taller and shorter, so use its real size)
+  const ch=Math.abs(Math.cos(g.heading)),sh=Math.abs(Math.sin(g.heading));
+  g.ex=(HL-3)*ch+(HW-2)*sh;g.ey=(HL-3)*sh+(HW-2)*ch;
   const startLimit=STOPS[0].x-DOOR_OFF-1100,endLimit=g.bossLevel?BOSS_END-70:STOPS[LAST].x-DOOR_OFF+520;
   const ox=g.busX;
   g.busX=clamp(g.busX+g.vx*dt,startLimit,endLimit);
   if(g.busX<=startLimit||g.busX>=endLimit)g.vx=0;
   g.busY+=g.vy*dt;
-  const minY=ROAD_N+HW+2,maxY=ROAD_S-HW-1+BAY_D*bayAmt(g.busX);
+  const minY=ROAD_N+g.ey+3,maxY=ROAD_S-g.ey-2+BAY_D*bayAmt(g.busX);
   if(g.busY<minY){g.busY=minY;if(g.vy<0)g.vy=0}
   if(g.busY>maxY){g.busY=maxY;if(g.vy>0)g.vy=0}
   const move=g.busX-ox;
-  wheelAngle+=move/21;
+  wheelAngle+=sp*dt/21;
   const dkm=Math.abs(move)/KM_PX;
-  // heading looks into the turn
-  const tgt=clamp(Math.atan2(g.vy,Math.max(Math.abs(g.vx),150)*(g.vx<0?-1:1))*.85,-.34,.34);
-  g.heading+=(tgt-g.heading)*Math.min(1,dt*8);
   // reversing beeper
-  if(g.vx<-5){g.revBeep=(g.revBeep||0)-dt;if(g.revBeep<=0){g.revBeep=.45;sfx.rev()}}else g.revBeep=0;
+  if(sp<-5){g.revBeep=(g.revBeep||0)-dt;if(g.revBeep<=0){g.revBeep=.45;sfx.rev()}}else g.revBeep=0;
   // battery
-  const thr=right||(left&&g.vx<=0)?1:0;
-  if(Math.abs(g.vx)>1||thr){g.battery-=(0.6+1.9*thr*(Math.abs(g.vx)/MAXV))*dt}
-  if(left&&g.vx>50)g.battery+=0.004*g.vx*dt;
+  const thr=right||(left&&sp<=0)?1:0;
+  if(Math.abs(sp)>1||thr){g.battery-=(0.5+1.4*thr*(Math.abs(sp)/MAXV))*dt}
+  if(left&&sp>50)g.battery+=0.004*sp*dt;
   g.battery=clamp(g.battery,0,100);
   if(g.battery<22&&!g.lowBatteryWarned){g.lowBatteryWarned=true;toast('Battery low! Collect leaves or park at a stop to recharge.',3);sfx.warn()}
   if(g.battery>50)g.lowBatteryWarned=false;
@@ -523,7 +531,7 @@ function updatePlayer(dt){
   g.clean=clamp((g.carKg-g.busKg)/CLEAN_TARGET,0,1);
   g.cleanShown+=(g.clean-g.cleanShown)*Math.min(1,dt*1.5);
   g.maxSeats=Math.max(g.maxSeats,g.onboard.length);
-  g.busBox.x=g.busX;g.busBox.y=g.busY;g.busBox.vx=g.vx;
+  g.busBox.x=g.busX;g.busBox.y=g.busY;g.busBox.vx=g.vx;g.busBox.hw=g.ex+2;g.busBox.hh=g.ey+2;
 }
 
 /* ================= collisions ================= */
@@ -542,7 +550,7 @@ function collideBus(){
   for(const b of boxes){
     if(b.isBus||b.dead||b.hw<=0)continue;
     const dx=g.busX-b.x,dy=g.busY-b.y;
-    const ox=(HL-3)+b.hw-Math.abs(dx),oy=(HW-2)+b.hh-Math.abs(dy);
+    const ox=(g.ex||HL-3)+b.hw-Math.abs(dx),oy=(g.ey||HW-2)+b.hh-Math.abs(dy);
     if(ox<=0||oy<=0)continue;
     if(b.kind==='crosser'){
       if(!b.hit){
@@ -565,7 +573,7 @@ function collideBus(){
       if((sgn<0&&g.vy>0)||(sgn>0&&g.vy<0))g.vy=-g.vy*.2;
     }
     // damage grows with the impact speed: slow bumps are harmless, fast crashes really hurt
-    let dmg=Math.max(0,(rel-45)*.028);
+    let dmg=Math.max(0,(rel-60)*.02);
     if(b.kind==='train')dmg*=1.8;else if(b.kind==='boss')dmg*=1.25;else if(b.kind==='barrel')dmg*=.7;else if(b.kind==='barrier'||b.kind==='works')dmg*=1.1;
     dmg=Math.min(dmg,38);
     const px=g.busX+clamp(b.x-g.busX,-HL,HL),py=g.busY+clamp(b.y-g.busY,-HW,HW);
@@ -591,7 +599,7 @@ function queueCars(ev){
     const open=ev.lane===2?3:2;
     spawnNpc(1,ev.x-300,open,110,'car');spawnNpc(1,ev.x+ev.len*.5,open,100,'truck');
   }else if(ev.t==='jam'){
-    for(let x=ev.x;x<ev.x+ev.len;x+=135){spawnNpc(1,x+Math.random()*30,2,90,randType());spawnNpc(1,x+60+Math.random()*30,3,90,randType())}
+    for(let x=ev.x;x<ev.x+ev.len;x+=210){spawnNpc(1,x+Math.random()*30,2,90,randType());spawnNpc(1,x+60+Math.random()*30,3,90,randType())}
     toast('Heavy traffic ahead in the city. Be patient.',2.6);
   }
 }
@@ -613,7 +621,7 @@ function updCrash(ev,dt){
   const g=G;
   if(ev.state==='idle'){
     const d=ev.x-g.busX;
-    if(d<640+Math.max(0,g.vx)*1.35&&d>300){
+    if(d<700+Math.max(0,g.vx)*1.6&&d>300){
       ev.state='run';ev.tt=0;
       ev.A={x:ev.x-1000,y:LANES[2],hw:36,hh:17,dir:1,vx:260,sp:260,color:pick(CAR_COLORS),type:'car',kind:'car',script:true,brake:false,targetY:LANES[2],lcCd:0};
       ev.B={x:ev.x+1000,y:LANES[1],hw:36,hh:17,dir:-1,vx:-380,sp:380,color:pick(CAR_COLORS),type:'car',kind:'car',script:true,brake:false,targetY:LANES[1],lcCd:0};
@@ -624,17 +632,17 @@ function updCrash(ev,dt){
   }
   if(ev.state==='run'){
     ev.tt+=dt;
-    const Ti=1.65;
+    const Ti=1.9;
     if(ev.tt<Ti){
       const tau=Ti-ev.tt;
       ev.A.x=ev.x-36-260*tau;ev.A.y=LANES[2];
-      ev.B.x=ev.x+36+380*tau;ev.B.y=lerp(LANES[1],300,smooth((ev.tt-(Ti-1.3))/1.3));
+      ev.B.x=ev.x+36+380*tau;ev.B.y=lerp(LANES[1],LANES[2]-6,smooth((ev.tt-(Ti-1.3))/1.3));
     }else{
       // impact: both cars become wrecks and slide to rest
       g.npcs=g.npcs.filter(n=>n!==ev.A&&n!==ev.B);
-      const wa=wreck(ev.x-36,305,0,ev.A.color),wb=wreck(ev.x+36,300,0,ev.B.color);
-      wa.from={x:wa.x,y:wa.y,ang:0};wa.to={x:ev.x-6,y:309,ang:.55};
-      wb.from={x:wb.x,y:wb.y,ang:0};wb.to={x:ev.x+58,y:281,ang:-.75};
+      const wa=wreck(ev.x-36,LANES[2],0,ev.A.color),wb=wreck(ev.x+36,LANES[2]-6,0,ev.B.color);
+      wa.from={x:wa.x,y:wa.y,ang:0};wa.to={x:ev.x-6,y:LANES[2]+4,ang:.55};
+      wb.from={x:wb.x,y:wb.y,ang:0};wb.to={x:ev.x+58,y:LANES[2]-26,ang:-.75};
       ev.wrecks=[wa,wb];ev.state='slide';ev.tt=0;
       sparks(ev.x,302,30,'#ffd166');g.rings.push({x:ev.x,y:302,t:0,crash:true});
       const dist=Math.abs(ev.x-g.busX);
@@ -684,9 +692,9 @@ function updateCrossers(dt){
     if(c.state!=='walk')continue;
     c.hurry=Math.max(0,c.hurry-dt);
     let sp=c.speed*(c.hurry>0?2.4:1);
-    if(c.hurry<=0&&c.animal!=='sheep'&&!c.pausedDone&&c.y>222&&c.y<290){
+    if(c.hurry<=0&&c.animal!=='sheep'&&!c.pausedDone&&c.y>MID-52&&c.y<MID+22){
       c.paused=true;c.pause+=dt;sp=0;
-      if(c.pause>2.2){c.paused=false;c.pausedDone=true}
+      if(c.pause>1.6){c.paused=false;c.pausedDone=true}
     }
     c.y+=sp*dt;c.ph+=dt*(sp>1?7:0);
     if(c.y>ROAD_S+50)c.state='done';
@@ -705,9 +713,9 @@ function updateCrossers(dt){
 function startBoss(){
   const g=G;
   g.bossLevel=true;g.bossT=0;
-  g.boss={kind:'boss',x:g.busX+1050,y:330,hw:132,hh:36,vx:0,sp:0,static:false,hp:4,maxHp:4,t:0,stun:0,flash:0,
-    state:'enter',tState:0,brakeT:4.5,barrelT:3,chargeT:8,warn:'',dead:false,deadT:0,aim:330,count:0,barrelAcc:0};
-  g.charge=.35;g.bossBanner=4;g.pureT=0;
+  g.boss={kind:'boss',x:g.busX+1050,y:EBY,hw:132,hh:36,vx:0,sp:0,static:false,hp:3,maxHp:3,t:0,stun:0,flash:0,
+    state:'enter',tState:0,brakeT:6,barrelT:5,chargeT:10,warn:'',dead:false,deadT:0,aim:EBY,count:0,barrelAcc:0};
+  g.charge=.5;g.bossBanner=4;g.pureT=0;
   g.eastTimer=99;
   sfx.boss();
   toast('BOSS LEVEL! The Smog Truck blocks the road to Triglav!',4);
@@ -715,19 +723,19 @@ function startBoss(){
 function throwBarrel(){
   const B=G.boss;
   const y=clamp(B.y+(Math.random()-.5)*70,ROAD_N+18,ROAD_S-18);
-  G.hazards.push({kind:'barrel',x:B.x-B.hw-16,y,hw:13,hh:13,vx:-200-Math.random()*60,vy:0,static:false,rot:0});
+  G.hazards.push({kind:'barrel',x:B.x-B.hw-16,y,hw:13,hh:13,vx:-150-Math.random()*40,vy:0,static:false,rot:0});
 }
 function ecoWave(){
   const g=G,B=g.boss,fx=g.busX+HL;
   g.rings.push({x:fx,y:g.busY,t:0,eco:true},{x:fx,y:g.busY,t:-.1,eco:true});
   sfx.purify();
   const dx=(B.x-B.hw)-fx;
-  if(dx>-70&&dx<470&&Math.abs(B.y-g.busY)<B.hh+36)hitBoss();
+  if(dx>-70&&dx<540&&Math.abs(B.y-g.busY)<B.hh+48)hitBoss();
   else toast('The eco wave missed! Line up right behind the truck.',2.2);
 }
 function hitBoss(){
   const g=G,B=g.boss;
-  B.hp--;B.stun=2.2;B.flash=.6;B.warn='';B.state='drive';B.brakeT=5;B.barrelT=4;B.chargeT=9;
+  B.hp--;B.stun=2.8;B.flash=.6;B.warn='';B.state='drive';B.brakeT=7;B.barrelT=6;B.chargeT=11;
   g.score+=300;g.shake=.5;
   for(const h of g.hazards)h.dead=true;
   floater(B.x,B.y-60,'DIRECT HIT +300','#d8f277');
@@ -755,9 +763,9 @@ function updateBoss(dt){
     if(B.deadT>3.6&&!g.bossDone){g.bossDone=true;finish('win')}
     return;
   }
-  const phase=4-B.hp;
+  const phase=B.maxHp-B.hp;
   // the eco horn charges by itself and with the glowing leaves
-  g.charge=clamp(g.charge+dt*.16,0,1);
+  g.charge=clamp(g.charge+dt*.24,0,1);
   g.pureT-=dt;
   if(g.pureT<=0&&g.pure.length<3){g.pureT=2.4;g.pure.push({x:g.busX+620+Math.random()*340,y:LANES[pick([1,2,2,3,3])]+(Math.random()-.5)*10,ph:Math.random()*6})}
   for(const p of g.pure){
@@ -765,7 +773,7 @@ function updateBoss(dt){
   }
   g.pure=g.pure.filter(p=>!p.got&&p.x>g.busX-300);
   B.stun=Math.max(0,B.stun-dt);
-  const baseSp=185+phase*28;
+  const baseSp=165+phase*22;
   let target=baseSp;
   if(g.busX>B.x+B.hw+60)target=470;   // if you slip past it, it chases you
   if(B.state==='enter'&&B.t>2.2)B.state='drive';
@@ -774,26 +782,26 @@ function updateBoss(dt){
     B.brakeT-=dt;B.barrelT-=dt;B.chargeT-=dt;
     if(B.brakeT<=0){B.state='brakewarn';B.tState=0;B.warn='BRAKE CHECK!';sfx.warn()}
     else if(phase>=1&&B.barrelT<=0){B.state='barrels';B.tState=0;B.count=0;B.barrelAcc=0;B.warn='TOXIC BARRELS!';sfx.warn()}
-    else if(phase>=3&&B.chargeT<=0){B.state='chargewarn';B.tState=0;B.warn='REVERSE CHARGE!';B.aim=clamp(g.busY,ROAD_N+B.hh+4,ROAD_S-B.hh-4);sfx.warn()}
+    else if(phase>=2&&B.chargeT<=0){B.state='chargewarn';B.tState=0;B.warn='REVERSE CHARGE!';B.aim=clamp(g.busY,ROAD_N+B.hh+4,ROAD_S-B.hh-4);sfx.warn()}
   }
   B.tState+=dt;
-  const nb=3+phase;
+  const nb=2+phase;
   switch(B.state){
     case'brakewarn':target=baseSp*.6;if(B.tState>.9){B.state='braking';B.tState=0}break;
-    case'braking':target=15;if(B.tState>1.5){B.state='drive';B.brakeT=Math.max(2.8,5.4-phase*.7);B.warn=''}break;
+    case'braking':target=15;if(B.tState>1.5){B.state='drive';B.brakeT=Math.max(4,6.5-phase*.7);B.warn=''}break;
     case'barrels':
       target=baseSp*.8;B.barrelAcc+=dt;
       if(B.barrelAcc>.4&&B.count<nb){B.barrelAcc=0;B.count++;throwBarrel()}
-      if(B.count>=nb&&B.tState>1.7+nb*.35){B.state='drive';B.barrelT=Math.max(3.4,6.2-phase*.6);B.warn=''}
+      if(B.count>=nb&&B.tState>1.7+nb*.35){B.state='drive';B.barrelT=Math.max(4.5,7-phase*.6);B.warn=''}
       break;
-    case'chargewarn':target=baseSp*.3;if(B.tState>1.3){B.state='charge';B.tState=0;sfx.boss()}break;
+    case'chargewarn':target=baseSp*.3;if(B.tState>1.8){B.state='charge';B.tState=0;sfx.boss()}break;
     case'charge':target=-440;if(B.tState>1.1){B.state='drive';B.chargeT=7.5;B.warn=''}break;
   }
   if(B.stun>0)target=Math.min(target,50);
   B.sp+=clamp(target-B.sp,-720*dt,420*dt);B.vx=B.sp;B.x+=B.vx*dt;
   B.x=Math.min(B.x,BOSS_END-260);   // cornered at the park gate
-  let ty=330;
-  if(phase>=2&&B.state!=='chargewarn'&&B.state!=='charge')ty=330+Math.sin(B.t*.8)*58;
+  let ty=EBY;
+  if(phase>=2&&B.state!=='chargewarn'&&B.state!=='charge')ty=EBY+Math.sin(B.t*.8)*64;
   if(B.state==='chargewarn'||B.state==='charge')ty=B.aim;
   ty=clamp(ty,ROAD_N+B.hh+4,ROAD_S-B.hh-4);
   B.y+=clamp(ty-B.y,-130*dt,130*dt);
@@ -837,7 +845,7 @@ function update(dt){
   if(g.rain<.03)g.rainWarned=false;
   if(g.fog>.3&&!g.fogWarned){g.fogWarned=true;toast('Fog over the lake. You can see less. Slow down!',3)}
   if(g.fog<.03)g.fogWarned=false;
-  if(g.hull<30&&!g.hullWarned){g.hullWarned=true;toast('Hull below 30%! Drive carefully. A stop repairs 12%.',3);sfx.warn()}
+  if(g.hull<30&&!g.hullWarned){g.hullWarned=true;toast('Hull below 30%! Drive carefully. A stop repairs 15%.',3);sfx.warn()}
   if(g.hull>40)g.hullWarned=false;
   // approaching stops
   for(let i=0;i<STOPS.length;i++){
@@ -884,7 +892,7 @@ function finish(reason){
   const timeBonus=win?Math.max(0,Math.round((600-g.t)*2)):0;
   const total=g.score+Math.max(0,Math.round(saved*2))+timeBonus;
   const st=win?stars(saved,g.delivered,g.crashes,g.animalHits||0,g.bossDefeated):0;
-  const isBest=total>best;
+  const isBest=total>best&&!g.cheats;
   if(isBest){best=total;try{localStorage.setItem('eco-bus-best-v2',String(best))}catch(e){}}
   $('end-tag').textContent=win?'ROUTE COMPLETE':'BREAKDOWN';
   $('end-title').textContent=win?(g.bossDefeated?'Boss defeated! You reached Triglav!':'You reached Bohinj!'):(g.bossLevel?'The Smog Truck won this time!':'The bus broke down!');
@@ -909,7 +917,7 @@ function finish(reason){
   if(g.honks>=3)badges.push('📢 Honked '+g.honks+' times');
   if(!badges.length)badges.push('Play again to earn badges!');
   for(const b of badges){const li=document.createElement('li');li.textContent=b;bl.append(li)}
-  $('end-best').textContent=isBest?'New best score!':'Best score: '+best.toLocaleString('en');
+  $('end-best').textContent=g.cheats?'Console used: this score is not saved.':isBest?'New best score!':'Best score: '+best.toLocaleString('en');
   $('game-end').hidden=false;
   $('game-again').focus({preventScroll:true});
   root.classList.remove('is-playing');
@@ -1025,7 +1033,7 @@ function drawGround(camX){
   const key=patchKey();
   buildBudget=2;
   if(++evictTimer>120){evictTimer=0;for(const[k,c]of patchCache)if(c.x<camX-2500||c.x>camX+W+2500)patchCache.delete(k)}
-  const rows=[{y:0,h:90,s:0,far:1},{y:90,h:90,s:0,far:0},{y:ROAD_S,h:80,s:1,far:0},{y:ROAD_S+80,h:80,s:1,far:1}];
+  const rows=[{y:0,h:ROAD_N/2,s:0,far:1},{y:ROAD_N/2,h:ROAD_N/2,s:0,far:0},{y:ROAD_S,h:(H-ROAD_S)/2,s:1,far:0},{y:ROAD_S+(H-ROAD_S)/2,h:(H-ROAD_S)/2,s:1,far:1}];
   for(const r of rows){
     const off=r.far?150:0,i0=Math.floor((camX-off)/PW)-1,i1=Math.floor((camX+W-off)/PW)+1;
     for(let i=i0;i<=i1;i++){
@@ -1185,7 +1193,7 @@ function pMount(x,y,w,h,seed){
   for(let q=x;q<x+w;q+=14)if(rnd2(seed,q+CAMX)>.3)pine(q+4,y+h-4,7,rnd2(seed,q));
 }
 /* sea / lakes / rivers */
-function shoreY(wx){return lerp(150,-40,smooth((wx-(STOPS[1].x+1300))/3800))+(noise1(wx/170)-.5)*26+Math.sin(wx/85)*4}
+function shoreY(wx){return lerp(128,-40,smooth((wx-(STOPS[1].x+1300))/3800))+(noise1(wx/170)-.5)*26+Math.sin(wx/85)*4}
 function drawSea(camX){
   const pts=[];let any=false;
   for(let sx=-12;sx<=W+12;sx+=12){const sy=shoreY(sx+camX);pts.push([sx,sy]);if(sy>4)any=true}
@@ -1393,14 +1401,14 @@ function lmKranj(sx){
 }
 function lmBled(sx){
   // island with the pilgrimage church, boats, and the castle on the cliff
-  const ix=sx-160,iy=122;
+  const ix=sx-160,iy=104;
   ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(ix+4,iy+5,58,36,0,0,6.283);ctx.fill();
   ctx.fillStyle='#d8cfa0';ctx.beginPath();ctx.ellipse(ix,iy,58,36,0,0,6.283);ctx.fill();
   ctx.fillStyle=gc('#6aa84d');ctx.beginPath();ctx.ellipse(ix,iy,52,31,0,0,6.283);ctx.fill();
   for(let k=0;k<9;k++){const a=k/9*6.283;oak(ix+Math.cos(a)*38,iy+Math.sin(a)*21,8,rnd(k))}
   churchTop(ix-22,iy-8,.85,'#c8553d');
   for(let k=0;k<4;k++){
-    const bx=ix+90+k*52,by=110+k*8+Math.sin(TT*1.1+k)*2;
+    const bx=ix+90+k*52,by=96+k*7+Math.sin(TT*1.1+k)*2;
     ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(bx+2,by+3,16,6,0,0,6.283);ctx.fill();
     ctx.fillStyle='#8a5a36';ctx.beginPath();ctx.moveTo(bx-16,by);ctx.quadraticCurveTo(bx,by-8,bx+18,by);ctx.quadraticCurveTo(bx,by+8,bx-16,by);ctx.fill();
     ctx.fillStyle=['#e63946','#f4a261','#2a9d8f','#9b5de5'][k];ctx.beginPath();ctx.ellipse(bx,by,9,5.5,0,0,6.283);ctx.fill();
@@ -1451,11 +1459,11 @@ function drawRoadBase(camX){
   ctx.fillStyle='#c9c5b8';ctx.fillRect(0,ROAD_S-1,W,9);ctx.fillStyle='rgba(0,0,0,.2)';ctx.fillRect(0,ROAD_S+7,W,2);
 }
 function drawMarkings(camX){
-  ctx.fillStyle='#f2c94c';ctx.fillRect(0,277,W,2.5);ctx.fillRect(0,281.5,W,2.5);
+  ctx.fillStyle='#f2c94c';ctx.fillRect(0,MID-3.5,W,2.5);ctx.fillRect(0,MID+1,W,2.5);
   ctx.fillStyle='rgba(255,255,255,.88)';
   ctx.fillRect(0,ROAD_N+6,W,2.5);ctx.fillRect(0,ROAD_S-8.5,W,2.5);
   const off=-((camX%80)+80)%80;
-  for(let x=off-80;x<W+80;x+=80){ctx.fillRect(x,229,40,2.2);ctx.fillRect(x,329,40,2.2)}
+  for(let x=off-80;x<W+80;x+=80){ctx.fillRect(x,(LANES[0]+LANES[1])/2-1.1,40,2.2);ctx.fillRect(x,EBY-1.1,40,2.2)}
 }
 function drawRoadDecor(camX){
   // painted slow-down text before accidents / works
@@ -1469,13 +1477,13 @@ function drawRoadDecor(camX){
 }
 function drawBay(i,camX){
   const s=STOPS[i],sx=s.x-camX;
-  if(sx<-420||sx>W+420)return;
+  if(sx<-BAY_FULL-BAY_TAPER-60||sx>W+BAY_FULL+BAY_TAPER+60)return;
   // pocket in the kerb
   ctx.fillStyle='#464b55';
-  ctx.beginPath();ctx.moveTo(sx-262,ROAD_S-1);ctx.lineTo(sx-172,ROAD_S+BAY_D);ctx.lineTo(sx+172,ROAD_S+BAY_D);ctx.lineTo(sx+262,ROAD_S-1);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(sx-BAY_FULL-BAY_TAPER,ROAD_S-1);ctx.lineTo(sx-BAY_FULL,ROAD_S+BAY_D);ctx.lineTo(sx+BAY_FULL,ROAD_S+BAY_D);ctx.lineTo(sx+BAY_FULL+BAY_TAPER,ROAD_S-1);ctx.closePath();ctx.fill();
   ctx.fillStyle='rgba(0,0,0,.1)';ctx.fillRect(sx-150,ROAD_S+8,300,10);
   ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=2.4;
-  ctx.beginPath();ctx.moveTo(sx-262,ROAD_S-1);ctx.lineTo(sx-172,ROAD_S+BAY_D);ctx.lineTo(sx+172,ROAD_S+BAY_D);ctx.lineTo(sx+262,ROAD_S-1);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(sx-BAY_FULL-BAY_TAPER,ROAD_S-1);ctx.lineTo(sx-BAY_FULL,ROAD_S+BAY_D);ctx.lineTo(sx+BAY_FULL,ROAD_S+BAY_D);ctx.lineTo(sx+BAY_FULL+BAY_TAPER,ROAD_S-1);ctx.stroke();
   
   // platform
   ctx.fillStyle='rgba(0,0,0,.2)';rr(sx-244,PLAT_Y-8+3,492,46,9);ctx.fill();
@@ -1510,16 +1518,16 @@ function drawZone(camX){
   const n=nearestStop(G.busX);
   const s=STOPS[n.i],cx=s.x-DOOR_OFF-camX;
   if(cx<-250||cx>W+250)return;
-  const aligned=n.d<ZONE_X&&G.busY>=398,slow=Math.abs(G.vx)<20&&Math.abs(G.vy)<22;
+  const aligned=n.d<ZONE_X&&G.busY>=ROAD_S+12,slow=Math.hypot(G.vx,G.vy)<22&&Math.abs(G.heading)<.3;
   const ok=aligned&&slow,pulse=.5+.5*Math.sin(TT*5);
   ctx.save();
   ctx.fillStyle=ok?'rgba(216,242,119,'+(.26+.12*pulse)+')':'rgba(45,212,167,.14)';
-  rr(cx-86,392,172,50,10);ctx.fill();
+  rr(cx-86,ROAD_S+12,172,50,10);ctx.fill();
   ctx.strokeStyle=ok?'#d8f277':'#2dd4a7';ctx.lineWidth=3;ctx.setLineDash([12,8]);ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=ok?'#0b1b14':'rgba(255,255,255,.9)';
-  if(ok){ctx.fillStyle='rgba(8,24,18,.9)';rr(cx-62,404,124,26,13);ctx.fill();ctx.fillStyle='#d8f277'}
+  if(ok){ctx.fillStyle='rgba(8,24,18,.9)';rr(cx-62,ROAD_S+24,124,26,13);ctx.fill();ctx.fillStyle='#d8f277'}
   ctx.font='800 14px Inter,Arial,sans-serif';ctx.textAlign='center';
-  ctx.fillText(ok?'PRESS SPACE':'PARK HERE',cx,422);
+  ctx.fillText(ok?'PRESS SPACE':'PARK HERE',cx,ROAD_S+42);
   ctx.restore();
 }
 
@@ -1755,9 +1763,12 @@ function drawBus(sx,lit){
   // tyres bulging out of the wheel arches
   for(const wx of[-50,48])for(const sd of[-1,1]){
     const yy=sd*(HW+1.1);
-    ctx.fillStyle='#0b1611';rr(wx-15,yy-3.7,30,7.4,3.5);ctx.fill();
-    ctx.fillStyle='#262e2a';rr(wx-12.5,yy-2.2,25,4.4,2);ctx.fill();
-    ctx.fillStyle='#8c9a93';ctx.fillRect(wx-3,yy-1,6,2);
+    ctx.save();ctx.translate(wx,yy);
+    if(wx>0)ctx.rotate((g.steer||0)*.5);   // the front wheels turn with the steering
+    ctx.fillStyle='#0b1611';rr(-15,-3.7,30,7.4,3.5);ctx.fill();
+    ctx.fillStyle='#262e2a';rr(-12.5,-2.2,25,4.4,2);ctx.fill();
+    ctx.fillStyle='#8c9a93';ctx.fillRect(-3,-1,6,2);
+    ctx.restore();
   }
   // body
   const bg=ctx.createLinearGradient(0,-HW,0,HW);bg.addColorStop(0,'#5af0a4');bg.addColorStop(.45,'#2fbf71');bg.addColorStop(1,'#16774a');
@@ -1819,12 +1830,12 @@ function drawBus(sx,lit){
   // lights
   ctx.fillStyle=lit?'#ffffff':'#fff7c2';rr(HL-3.4,-HW+3.4,4,7.6,1.6);ctx.fill();rr(HL-3.4,HW-11,4,7.6,1.6);ctx.fill();
   if(lit){ctx.fillStyle='rgba(255,255,255,.3)';ctx.beginPath();ctx.arc(HL,-HW+7.2,9,0,6.283);ctx.arc(HL,HW-7.2,9,0,6.283);ctx.fill()}
-  const braking=input.left&&g.vx>20;
+  const braking=input.left&&g.sp>20;
   ctx.fillStyle=braking?'#ff2a2a':'#a82525';rr(-HL-.4,-HW+3.4,3.6,7.6,1.5);ctx.fill();rr(-HL-.4,HW-11,3.6,7.6,1.5);ctx.fill();
   if(braking){ctx.fillStyle='rgba(255,60,60,.3)';ctx.beginPath();ctx.arc(-HL-3,-HW+7.2,14,0,6.283);ctx.arc(-HL-3,HW-7.2,14,0,6.283);ctx.fill()}
-  if(g.vx<-5){ctx.fillStyle='#ffffff';ctx.fillRect(-HL-.4,-3,3.6,6);ctx.fillStyle='rgba(255,255,255,.3)';ctx.beginPath();ctx.arc(-HL-4,0,13,0,6.283);ctx.fill()}
-  if(Math.abs(g.vy)>36&&Math.floor(TT*4)%2===0){
-    const ys=g.vy>0?HW-1:-HW+1;ctx.fillStyle='#ffa31a';
+  if(g.sp<-5){ctx.fillStyle='#ffffff';ctx.fillRect(-HL-.4,-3,3.6,6);ctx.fillStyle='rgba(255,255,255,.3)';ctx.beginPath();ctx.arc(-HL-4,0,13,0,6.283);ctx.fill()}
+  if(Math.abs(g.steer||0)>.55&&Math.floor(TT*4)%2===0){
+    const ys=g.steer>0?HW-1:-HW+1;ctx.fillStyle='#ffa31a';
     ctx.beginPath();ctx.arc(HL-3,ys,3,0,6.283);ctx.arc(-HL+3,ys,3,0,6.283);ctx.fill();
     ctx.fillStyle='rgba(255,163,26,.3)';ctx.beginPath();ctx.arc(HL-3,ys,9,0,6.283);ctx.arc(-HL+3,ys,9,0,6.283);ctx.fill();
   }
@@ -2069,7 +2080,7 @@ function drawGate(camX){
     ctx.fillStyle='#a8a698';ctx.fillRect(gx-22,py,44,40);ctx.fillStyle='#c4c2b4';ctx.fillRect(gx-22,py,44,10);
     ctx.fillStyle='#6a8a52';ctx.fillRect(gx-22,py+30,30,10);
   }
-  ctx.save();ctx.translate(gx,330);ctx.rotate(-Math.PI/2);ctx.fillStyle='#f4ecd0';ctx.font='800 13px Inter,Arial,sans-serif';ctx.textAlign='center';ctx.fillText('TRIGLAV NATIONAL PARK',0,4);ctx.restore();
+  ctx.save();ctx.translate(gx,MID);ctx.rotate(-Math.PI/2);ctx.fillStyle='#f4ecd0';ctx.font='800 13px Inter,Arial,sans-serif';ctx.textAlign='center';ctx.fillText('TRIGLAV NATIONAL PARK',0,4);ctx.restore();
 }
 function wrapLines(text,maxW){
   const words=text.split(' '),lines=[];let cur='';
@@ -2126,8 +2137,8 @@ function render(){
   if(G.shake>0)ctx.translate((Math.random()-.5)*G.shake*18,(Math.random()-.5)*G.shake*12);
   ctx.clearRect(-20,-20,W+40,H+40);
   drawGround(camX);drawSea(camX);
-  drawLake(STOPS[7].x-250,122,820,48,3,camX);
-  drawLake(STOPS[8].x-500,120,1250,50,7,camX);
+  drawLake(STOPS[7].x-250,104,820,44,3,camX);
+  drawLake(STOPS[8].x-500,102,1250,46,7,camX);
   for(const r of RIVERS)drawRiver(r,camX);
   drawLandmarks(camX);
   drawRoadBase(camX);
@@ -2180,7 +2191,7 @@ function buildRoute(){
 function setText(node,v){if(node._v!==v){node._v=v;node.textContent=v}}
 function updateHud(){
   const g=G;
-  setText(el.speed,(g.vx<-1?'R ':'')+Math.round(Math.abs(g.vx)/6.5));
+  setText(el.speed,(g.sp<-1?'R ':'')+Math.round(Math.hypot(g.vx,g.vy)/6.5));
   const b=Math.round(g.battery);
   setText(el.batt,b+'%');el.battBar.style.width=b+'%';
   el.battBar.parentElement.dataset.low=b<25?'1':'0';
@@ -2253,6 +2264,54 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 
+/* ================= console ================= */
+const consoleBox=$('game-console'),consoleLog=$('console-log'),consoleInput=$('console-input'),consoleBtn=$('game-console-btn');
+let consolePaused=false;
+function consolePrint(msg,cls){
+  const d=document.createElement('div');d.textContent=msg;if(cls)d.className=cls;
+  consoleLog.append(d);while(consoleLog.children.length>7)consoleLog.firstChild.remove();
+  consoleLog.scrollTop=consoleLog.scrollHeight;
+}
+function openConsole(prefill){
+  if(!consoleBox.hidden){consoleInput.focus();return}
+  consoleBox.hidden=false;consoleBtn.setAttribute('aria-expanded','true');
+  if(G.mode==='playing'){pauseGame(true);consolePaused=true}   // the game waits while you type
+  consoleInput.value=prefill||'';
+  consoleInput.focus();
+}
+function closeConsole(){
+  if(consoleBox.hidden)return;
+  consoleBox.hidden=true;consoleBtn.setAttribute('aria-expanded','false');consoleInput.blur();
+  if(consolePaused){consolePaused=false;if(G.mode==='paused'&&$('game-pause').hidden)resumeGame()}
+}
+function jumpToBoss(){
+  consolePaused=false;consoleBox.hidden=true;consoleBtn.setAttribute('aria-expanded','false');
+  if(G.mode==='intro'||G.mode==='end')startGame();else if(G.mode==='paused')resumeGame();
+  const g=G;
+  g.cheats=true;
+  g.onboard.length=0;g.walkers.length=0;g.npcs.length=0;g.hazards.length=0;g.floaters.length=0;g.particles.length=0;
+  g.hull=100;g.battery=100;
+  g.vx=g.vy=g.sp=0;g.heading=0;g.steer=0;
+  g.doors={busy:false,queue:[],timer:0,closeT:0,idx:-1};
+  g.busX=STOPS[LAST].x+300;g.busY=LANES[3];
+  for(let i=0;i<STOPS.length;i++)g.visited.add(i);
+  g.bossT=0;g.boss=null;g.bossLevel=false;g.bossDone=false;g.bossDefeated=false;
+  startBoss();
+  consolePrint('Boss fight started. Good luck!','ok');
+  keepInView();updateHud();
+}
+function runConsole(raw){
+  const text=raw.trim();if(!text)return;
+  consolePrint('> '+text,'cmd');
+  const cmd=text.toLowerCase();
+  if(cmd==='/boss')jumpToBoss();
+  else if(cmd==='/help'||cmd==='help'||cmd==='/')consolePrint('/boss  jump straight to the boss fight (the score is not saved)');
+  else consolePrint('Unknown command: '+text+'. Type /help.','err');
+}
+$('console-form').addEventListener('submit',e=>{e.preventDefault();const v=consoleInput.value;consoleInput.value='';runConsole(v)});
+$('console-close').addEventListener('click',closeConsole);
+consoleBtn.addEventListener('click',()=>{if(consoleBox.hidden)openConsole('');else closeConsole()});
+
 /* ================= controls ================= */
 function setPlaying(){
   G.mode='playing';
@@ -2271,19 +2330,23 @@ function startGame(){
   toast('Drive to the green bus bay in Piran. '+(matchMedia('(pointer:coarse)').matches?'Use the on-screen buttons!':'Use the arrow keys!'),3.4);
   keepInView();updateHud();
 }
-function pauseGame(){
+function pauseGame(silent){
   if(!G||G.mode!=='playing')return;
   G.mode='paused';input.right=input.left=input.up=input.down=false;engineSet(0,false);
-  $('game-pause').hidden=false;$('game-resume').focus({preventScroll:true});
+  if(silent!==true){$('game-pause').hidden=false;$('game-resume').focus({preventScroll:true})}
   root.classList.remove('is-playing');
 }
 function resumeGame(){
   if(G.mode!=='paused')return;
+  if(!$('game-console').hidden){$('game-console').hidden=true;$('game-console-btn').setAttribute('aria-expanded','false')}
   G.mode='playing';$('game-pause').hidden=true;root.classList.add('is-playing');
 }
 const KEYS={ArrowRight:'right',d:'right',D:'right',ArrowLeft:'left',a:'left',A:'left',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};
 window.addEventListener('keydown',e=>{
   if(!G||e.ctrlKey||e.metaKey||e.altKey)return;
+  // while you type in the console, the game keys do nothing
+  if(e.target===consoleInput){if(e.key==='Escape'){e.preventDefault();closeConsole()}return}
+  if((e.key==='/'||e.key==='`')&&visible&&!(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))){e.preventDefault();openConsole(e.key==='/'?'/':'');return}
   if(e.key==='Escape'&&fullActive()&&pseudoFull&&G.mode!=='playing'){exitFull();return}
   if(G.mode!=='playing'&&G.mode!=='paused')return;
   const k=KEYS[e.key];

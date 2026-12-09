@@ -19,7 +19,7 @@ kbd{display:inline-block;min-width:26px;padding:2px 8px;border-radius:7px;border
 .hud-hull{flex:1.2 1 120px}
 .hud-hull strong{font-size:1.05rem}
 .hud-battery .meter[data-low="1"]>div{background:linear-gradient(90deg,#ff4d4d,var(--coral))}
-.hud-buttons{display:flex;gap:8px;align-items:center;flex:1 1 auto}
+.hud-buttons{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1 1 auto}
 .chip-btn{background:transparent;border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:9px 16px;font-weight:600;font-size:.88rem;white-space:nowrap;transition:background .2s,border-color .2s}
 .chip-btn:hover{background:rgba(255,255,255,.08);border-color:var(--lime)}
 
@@ -54,8 +54,8 @@ kbd{display:inline-block;min-width:26px;padding:2px 8px;border-radius:7px;border
 
 .game-touch{display:none;grid-template-columns:1fr 1fr;gap:12px;touch-action:none}
 .tc-left,.tc-right{display:grid;gap:8px}
-.tc-left{grid-template-columns:1fr 1.3fr;grid-template-areas:"up brake" "down brake"}
-.tc-right{grid-template-columns:1.3fr 1fr;grid-template-areas:"gas honk" "gas doors"}
+.tc-left{grid-template-columns:1fr;grid-template-areas:"up" "down"}
+.tc-right{grid-template-columns:1.35fr 1fr;grid-template-areas:"gas honk" "brake doors"}
 #touch-up{grid-area:up}#touch-down{grid-area:down}#touch-brake{grid-area:brake}
 #touch-gas{grid-area:gas}#touch-honk{grid-area:honk}#touch-doors{grid-area:doors}
 .game-touch button{min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;line-height:1;border-radius:18px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.07);font-weight:700;font-size:1.35rem;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -209,3 +209,18 @@ html.game-full,html.game-full body{overflow:hidden;overscroll-behavior:none}
 
 /* the touch buttons only appear while you are driving, so they never cover the menus */
 .game.is-full:not(.is-playing) .game-touch{display:none!important}
+
+/* in-game console */
+.game-console{position:absolute;left:12px;bottom:12px;z-index:60;width:min(540px,calc(100% - 24px));background:rgba(4,12,9,.95);border:1px solid rgba(216,242,119,.55);border-radius:14px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;box-shadow:0 14px 44px rgba(0,0,0,.65);line-height:1.4}
+.game-console[hidden]{display:none}
+.console-log{max-height:112px;overflow:auto;font-size:.8rem;color:#9fb3a8;margin-bottom:8px;word-break:break-word}
+.console-log div+div{margin-top:2px}
+.console-log .cmd{color:var(--lime)}
+.console-log .err{color:var(--coral)}
+.console-log .ok{color:var(--mint)}
+.console-form{display:flex;align-items:center;gap:8px}
+.console-prompt{color:var(--lime);font-weight:700}
+.console-form input{flex:1;min-width:0;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:#e9f2ed;font:inherit;font-size:16px}
+.console-form input:focus{outline:2px solid var(--lime);outline-offset:1px}
+.console-form .chip-btn{padding:7px 12px;font-size:.8rem}
+.is-full .lbl{display:none}
