@@ -2370,7 +2370,8 @@ function resumeGame(){
   if(!$('game-console').hidden){$('game-console').hidden=true;$('game-console-btn').setAttribute('aria-expanded','false')}
   G.mode='playing';$('game-pause').hidden=true;root.classList.add('is-playing');
 }
-const KEYS={ArrowRight:'right',d:'right',D:'right',ArrowLeft:'left',a:'left',A:'left',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};
+// Up = forward, Down = brake / reverse, Left / Right = steer (WASD works the same way)
+const KEYS={ArrowUp:'right',w:'right',W:'right',ArrowDown:'left',s:'left',S:'left',ArrowLeft:'up',a:'up',A:'up',ArrowRight:'down',d:'down',D:'down'};
 window.addEventListener('keydown',e=>{
   if(!G||e.ctrlKey||e.metaKey||e.altKey)return;
   // while you type in the console, the game keys do nothing
