@@ -116,9 +116,18 @@ try{best=parseInt(localStorage.getItem('eco-bus-best-v2'),10)||0}catch(e){best=0
 let boxes=[];                 // everything solid this frame
 
 function addStatic(x,y,hw,hh,kind,extra){const b=Object.assign({x,y,hw,hh,vx:0,kind,static:true},extra||{});G.statics.push(b);return b}
+// A turned car's bounding box is much bigger than the car itself, so the hit box is shrunk to the real body
+const WRECK_HIT=.7;
+function wreckBox(w){
+  const c=Math.cos(w.ang),sn=Math.sin(w.ang);
+  w.hw=(Math.abs(c)*w.bl+Math.abs(sn)*w.bw)*WRECK_HIT;
+  w.hh=(Math.abs(sn)*w.bl+Math.abs(c)*w.bw)*WRECK_HIT;
+}
 function wreck(x,y,ang,color){
-  const bl=38,bw=16,c=Math.cos(ang),sn=Math.sin(ang);
-  return addStatic(x,y,Math.abs(c)*bl+Math.abs(sn)*bw,Math.abs(sn)*bl+Math.abs(c)*bw,'wreck',{ang,color:color||pick(CAR_COLORS),smoke:true,bl,bw});
+  const bl=38,bw=16;
+  const w=addStatic(x,y,0,0,'wreck',{ang,color:color||pick(CAR_COLORS),smoke:true,bl,bw});
+  wreckBox(w);
+  return w;
 }
 function newGame(){
   const waiting=STOPS.map((s,i)=>{
@@ -170,8 +179,8 @@ function buildAccidentA(ev){
   const y=LANES[ev.lane],x=ev.x,s=ev.lane===2?-1:1;
   wreck(x,y+s*3,-.28*s);
   wreck(x+66,y-s*4,.34*s);
-  addStatic(x+140,y,40,21,'police');
-  addStatic(x+222,y,46,22,'ambulance');
+  addStatic(x+140,y,36,17,'police',{dw:40,dh:21});
+  addStatic(x+222,y,42,18,'ambulance',{dw:46,dh:22});
   taper(x-560,x-110,y,9);
   G.props.push({t:'triangle',x:x-150,y:y},{t:'sign',x:x-700,y:ROAD_S+10,text:'ACCIDENT'},{t:'people',x:x+90,y:y+s*30,n:3});
   ev.zone=[x-40,x+270];
@@ -187,7 +196,7 @@ function buildAccidentB(ev){
 }
 function buildBrokenBus(ev){
   const y=LANES[ev.lane],x=ev.x;
-  addStatic(x,y,75,21,'brokenbus',{color:'#2f6fe0'});
+  addStatic(x,y,70,17,'brokenbus',{color:'#2f6fe0',dw:75,dh:21});
   taper(x-500,x-110,y,8);
   G.props.push({t:'triangle',x:x-170,y},{t:'sign',x:x-700,y:ROAD_S+10,text:'BROKEN BUS'});
   ev.zone=[x-80,x+80];
@@ -662,8 +671,7 @@ function updCrash(ev,dt){
     const k=clamp(ev.tt/1.1,0,1),e=1-(1-k)*(1-k);
     for(const w of ev.wrecks){
       w.x=lerp(w.from.x,w.to.x,e);w.y=lerp(w.from.y,w.to.y,e);w.ang=lerp(w.from.ang,w.to.ang,e);
-      const c=Math.cos(w.ang),sn=Math.sin(w.ang);
-      w.hw=Math.abs(c)*w.bl+Math.abs(sn)*w.bw;w.hh=Math.abs(sn)*w.bl+Math.abs(c)*w.bw;
+      wreckBox(w);
     }
     if(k>=1)ev.state='done';
   }
@@ -1612,9 +1620,9 @@ function drawStaticBox(b,camX){
   const sx=b.x-camX;
   if(sx<-b.hw-130||sx>W+b.hw+130)return;
   if(b.kind==='wreck')drawWreck(b,camX);
-  else if(b.kind==='police'){vehicle(sx,b.y,b.hw,b.hh,-1,'#f4f6fa','car',{lights:true});ctx.fillStyle='#2d6bff';ctx.fillRect(sx-b.hw*.2,b.y-2,b.hw*.9,4)}
-  else if(b.kind==='ambulance'){vehicle(sx,b.y,b.hw,b.hh,-1,'#f6f6f2','van',{lights:true});ctx.fillStyle='#e63946';ctx.fillRect(sx-b.hw*.6,b.y-2.5,b.hw*1.2,5);ctx.fillRect(sx-3,b.y-8,6,16)}
-  else if(b.kind==='brokenbus')vehicle(sx,b.y,b.hw,b.hh,1,b.color,'bus',{hazard:true});
+  else if(b.kind==='police'){vehicle(sx,b.y,b.dw,b.dh,-1,'#f4f6fa','car',{lights:true});ctx.fillStyle='#2d6bff';ctx.fillRect(sx-b.dw*.2,b.y-2,b.dw*.9,4)}
+  else if(b.kind==='ambulance'){vehicle(sx,b.y,b.dw,b.dh,-1,'#f6f6f2','van',{lights:true});ctx.fillStyle='#e63946';ctx.fillRect(sx-b.dw*.6,b.y-2.5,b.dw*1.2,5);ctx.fillRect(sx-3,b.y-8,6,16)}
+  else if(b.kind==='brokenbus')vehicle(sx,b.y,b.dw,b.dh,1,b.color,'bus',{hazard:true});
   // roadworks core is drawn by props
 }
 function drawNpc(n,camX){
@@ -2173,6 +2181,10 @@ function render(){
   drawVignette(intro?.3:1-clean);
   drawTexts(camX);
   drawBossHud();
+  if(DEBUG&&/hitbox/.test(location.search)){
+    ctx.lineWidth=1.5;
+    for(const b of boxes){ctx.strokeStyle=b.isBus?'#00e5ff':'#ff2bd6';ctx.strokeRect(b.x-camX-b.hw,b.y-b.hh,b.hw*2,b.hh*2)}
+  }
 }
 /* ================= HUD (DOM) ================= */
 const el={
