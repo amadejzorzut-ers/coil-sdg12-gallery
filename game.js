@@ -1167,6 +1167,8 @@ const swEnd=()=>{sw=null};canvas.addEventListener('pointerup',swEnd);canvas.addE
 $('game-start').addEventListener('click',startGame);
 $('game-start-full').addEventListener('click',()=>{enterFull();startGame()});
 $('game-again').addEventListener('click',startGame);
+function restartGame(){if(!consoleBox.hidden){consoleBox.hidden=true;consoleBtn.setAttribute('aria-expanded','false')}consolePaused=false;startGame()}
+$('game-restart-btn').addEventListener('click',restartGame);$('game-restart').addEventListener('click',restartGame);
 $('game-resume').addEventListener('click',resumeGame);
 $('game-pause-btn').addEventListener('click',()=>{if(G.mode==='playing')pauseGame();else if(G.mode==='paused')resumeGame()});
 function setSoundLabel(){
