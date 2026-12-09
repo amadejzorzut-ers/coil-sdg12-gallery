@@ -1029,16 +1029,22 @@ function patchType(wx,south,far,idx){
 // A patch is redrawn (a couple per frame at most) only when the light or the air quality changes noticeably.
 const patchCache=new Map();
 let buildBudget=0,evictTimer=0;
-function patchKey(){return Math.round(LT.clean*8)+'|'+Math.round(LT.sx/5)+'|'+Math.round(LT.night*5)+'|'+Math.round(LT.sa*20)+'|'+SC}
+const patchScale=()=>Math.min(SC,1.5);   // patch pictures never need to be sharper than this (saves memory on phones)
+function patchKey(){return Math.round(LT.clean*8)+'|'+Math.round(LT.sx/5)+'|'+Math.round(LT.night*5)+'|'+Math.round(LT.sa*20)+'|'+patchScale()}
 function buildPatch(id,type,px,w,h,idx,key,old){
   const c=old||{canvas:document.createElement('canvas'),x:px};
-  const cw=Math.ceil(w*SC),ch=Math.ceil(h*SC);
-  if(c.canvas.width!==cw||c.canvas.height!==ch){c.canvas.width=cw;c.canvas.height=ch}
+  const ps=patchScale(),cw=Math.ceil(w*ps),ch=Math.ceil(h*ps);
+  c.fail=false;
   const prevCtx=ctx,prevCam=CAMX;
-  ctx=c.canvas.getContext('2d');ctx.setTransform(SC,0,0,SC,0,0);ctx.clearRect(0,0,w,h);
-  CAMX=px;
-  drawPatch(type,0,0,w,h,idx);
-  ctx=prevCtx;CAMX=prevCam;
+  try{
+    if(c.canvas.width!==cw||c.canvas.height!==ch){c.canvas.width=cw;c.canvas.height=ch}
+    const pctx=c.canvas.getContext('2d');
+    if(!pctx)throw new Error('no canvas context');
+    ctx=pctx;ctx.setTransform(ps,0,0,ps,0,0);ctx.clearRect(0,0,w,h);
+    CAMX=px;
+    drawPatch(type,0,0,w,h,idx);
+  }catch(e){c.fail=true;noteError(e)}
+  finally{ctx=prevCtx;CAMX=prevCam}
   c.key=key;c.x=px;patchCache.set(id,c);
   return c;
 }
@@ -1046,7 +1052,7 @@ function drawGround(camX){
   ctx.fillStyle=PAL.grass;ctx.fillRect(0,0,W,H);
   const key=patchKey();
   buildBudget=2;
-  if(++evictTimer>120){evictTimer=0;for(const[k,c]of patchCache)if(c.x<camX-2500||c.x>camX+W+2500)patchCache.delete(k)}
+  if(++evictTimer>120||patchCache.size>70){evictTimer=0;for(const[k,c]of patchCache)if(c.x<camX-2500||c.x>camX+W+2500)patchCache.delete(k);if(patchCache.size>70)patchCache.clear()}
   const rows=[{y:0,h:ROAD_N/2,s:0,far:1},{y:ROAD_N/2,h:ROAD_N/2,s:0,far:0},{y:ROAD_S,h:(H-ROAD_S)/2,s:1,far:0},{y:ROAD_S+(H-ROAD_S)/2,h:(H-ROAD_S)/2,s:1,far:1}];
   for(const r of rows){
     const off=r.far?150:0,i0=Math.floor((camX-off)/PW)-1,i1=Math.floor((camX+W-off)/PW)+1;
@@ -1055,7 +1061,8 @@ function drawGround(camX){
       let c=patchCache.get(id);
       if(!c)c=buildPatch(id,patchType(px+PW/2,r.s,r.far,idx),px,PW+1,r.h,idx,key,null);
       else if(c.key!==key&&buildBudget>0){buildBudget--;c=buildPatch(id,patchType(px+PW/2,r.s,r.far,idx),px,PW+1,r.h,idx,key,c)}
-      ctx.drawImage(c.canvas,0,0,c.canvas.width,c.canvas.height,px-camX,r.y,PW+1,r.h);
+      if(c.fail){drawPatch(patchType(px+PW/2,r.s,r.far,idx),px-camX,r.y,PW+1,r.h,idx)}   // could not cache: draw it directly
+      else ctx.drawImage(c.canvas,0,0,c.canvas.width,c.canvas.height,px-camX,r.y,PW+1,r.h);
     }
   }
 }
@@ -2139,7 +2146,20 @@ function drawBossHud(){
 }
 
 /* ================= render ================= */
+let renderErrors=0,needReset=false,ctxLost=false;
+function noteError(e){
+  renderErrors++;needReset=true;ctx=mainCtx;
+  window.__ecoLastError=String(e&&e.stack||e);
+  if(renderErrors<=3)console.error('Eco Bus drawing problem:',e);
+  if(renderErrors===12&&G&&G.mode!=='intro')toast('Something went wrong while drawing the game. Reload the page if it looks broken.',4);
+}
+function layer(fn,a1,a2,a3){
+  try{fn(a1,a2,a3)}catch(e){noteError(e)}
+}
 function render(){
+  if(ctxLost)return;
+  ctx=mainCtx;
+  if(needReset){needReset=false;try{if(ctx.reset)ctx.reset()}catch(e){}}
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
   const intro=G.mode==='intro';
   const camX=intro?demoX:G.busX-BUS_SX;
@@ -2150,37 +2170,28 @@ function render(){
   const lit=tod>.62||rain>.4||fog>.25;
   if(G.shake>0)ctx.translate((Math.random()-.5)*G.shake*18,(Math.random()-.5)*G.shake*12);
   ctx.clearRect(-20,-20,W+40,H+40);
-  drawGround(camX);drawSea(camX);
-  drawLake(STOPS[7].x-250,104,820,44,3,camX);
-  drawLake(STOPS[8].x-500,102,1250,46,7,camX);
-  for(const r of RIVERS)drawRiver(r,camX);
-  drawLandmarks(camX);
-  drawRoadBase(camX);
-  for(const r of RIVERS)drawBridgeDeck(r,camX);
-  for(const ev of G.events)if(ev.t==='train')drawRailGround(ev,camX);
-  drawRoadDecor(camX);drawMarkings(camX);
-  for(let i=0;i<STOPS.length;i++)drawBay(i,camX);
-  if(!intro)drawZone(camX);
-  drawCloudShadows(camX);
-  drawGate(camX);
-  drawProps(camX);
-  drawTokens(camX);
-  for(const b of G.statics)drawStaticBox(b,camX);
-  for(const n of G.npcs)drawNpc(n,camX);
-  drawBossWorld(camX);
-  drawCrossers(camX);
-  for(const ev of G.events)if(ev.t==='train')drawRailTop(ev,camX);
-  ctx.fillStyle=tintAt(tod);ctx.fillRect(0,0,W,H);
-  drawLights(camX,lit);
-  drawBus(BUS_SX,lit);
-  drawSmoke(camX);
-  drawWalkers(camX);
-  drawParticles(camX);
-  drawRainOverlay(rain);
-  drawFog(fog,camX);
-  drawVignette(intro?.3:1-clean);
-  drawTexts(camX);
-  drawBossHud();
+  layer(drawGround,camX);layer(drawSea,camX);
+  layer(()=>{drawLake(STOPS[7].x-250,104,820,44,3,camX);drawLake(STOPS[8].x-500,102,1250,46,7,camX)});
+  layer(()=>{for(const r of RIVERS)drawRiver(r,camX)});
+  layer(drawLandmarks,camX);
+  layer(drawRoadBase,camX);
+  layer(()=>{for(const r of RIVERS)drawBridgeDeck(r,camX);for(const ev of G.events)if(ev.t==='train')drawRailGround(ev,camX)});
+  layer(drawRoadDecor,camX);layer(drawMarkings,camX);
+  layer(()=>{for(let i=0;i<STOPS.length;i++)drawBay(i,camX)});
+  if(!intro)layer(drawZone,camX);
+  layer(drawCloudShadows,camX);
+  layer(drawGate,camX);layer(drawProps,camX);layer(drawTokens,camX);
+  layer(()=>{for(const b of G.statics)drawStaticBox(b,camX)});
+  layer(()=>{for(const n of G.npcs)drawNpc(n,camX)});
+  layer(drawBossWorld,camX);layer(drawCrossers,camX);
+  layer(()=>{for(const ev of G.events)if(ev.t==='train')drawRailTop(ev,camX)});
+  layer(()=>{ctx.fillStyle=tintAt(tod);ctx.fillRect(0,0,W,H)});
+  layer(drawLights,camX,lit);
+  layer(drawBus,BUS_SX,lit);
+  layer(drawSmoke,camX);layer(drawWalkers,camX);layer(drawParticles,camX);
+  layer(drawRainOverlay,rain);layer(drawFog,fog,camX);
+  layer(drawVignette,intro?.3:1-clean);
+  layer(drawTexts,camX);layer(drawBossHud);
   if(DEBUG&&/hitbox/.test(location.search)){
     ctx.lineWidth=1.5;
     for(const b of boxes){ctx.strokeStyle=b.isBus?'#00e5ff':'#ff2bd6';ctx.strokeRect(b.x-camX-b.hw,b.y-b.hh,b.hw*2,b.hh*2)}
@@ -2463,6 +2474,9 @@ function resize(){
   TS=clamp(700/(r.width||W),1,2.4);
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
 }
+// if the phone takes the graphics memory away, wait quietly and rebuild everything when it comes back
+canvas.addEventListener('contextlost',e=>{e.preventDefault();ctxLost=true});
+canvas.addEventListener('contextrestored',()=>{ctxLost=false;patchCache.clear();makeAsphalt();needReset=true;resize()});
 window.addEventListener('resize',resize);
 if('ResizeObserver' in window)new ResizeObserver(resize).observe(canvas);
 if('IntersectionObserver' in window){
